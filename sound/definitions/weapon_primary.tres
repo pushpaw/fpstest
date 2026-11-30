@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3]
+
+[ext_resource type="Script" path="res://sound/sound_definition.gd" id="1_sound"]
+
+[resource]
+script = ExtResource("1_sound")
+id = &"weapon_primary"
+base_loudness_db = 100.0
+max_distance = 80.0
+unit_size = 10.0
+occlusion_db = 10.0
+caption_key = &"sound.weapon.primary.caption"
+caption_text = "A weapon fires."
+caption_category = &"weapon"
+caption_priority = 3
+tags = Array[StringName]([&"weapon", &"gunshot", &"loud"])

@@ -1,0 +1,599 @@
+[gd_scene format=3 uid="uid://cemsgd2q2rfe8"]
+
+[ext_resource type="Material" uid="uid://bkdg3ulr037cq" path="res://textures/grid_10cm_material.tres" id="1_1bvp3"]
+[ext_resource type="Script" uid="uid://cvgjmaiflba8m" path="res://player.gd" id="1_ig7tw"]
+[ext_resource type="Script" uid="uid://u8igdf3uxm7m" path="res://debug_overlay.gd" id="2_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://broavmjecpipt" path="res://equipment/equipped_item.tscn" id="3_5vw27"]
+[ext_resource type="Script" uid="uid://do317p4a4etar" path="res://interaction/player_interactor.gd" id="3_272bh"]
+[ext_resource type="Script" uid="uid://b5uh8x5b4oryq" path="res://pause_menu.gd" id="3_h2yge"]
+[ext_resource type="Material" uid="uid://ci0weus6vob8r" path="res://textures/grid_10cm_orange_material.tres" id="3_lquwl"]
+[ext_resource type="PackedScene" uid="uid://csikbth7m21p2" path="res://inventory/inventory_component.tscn" id="5_efxa6"]
+[ext_resource type="Script" uid="uid://cjgcg3r0wlc4e" path="res://equipment/equipment_component.gd" id="6_yaehf"]
+[ext_resource type="PackedScene" uid="uid://des16gci44c7y" path="res://items/world_item.tscn" id="7_5vw27"]
+[ext_resource type="Script" uid="uid://b4wd1i0jh6dub" path="res://sound/hearing_component.gd" id="7_ryguw"]
+[ext_resource type="Script" uid="uid://kslt0b36x6wj" path="res://sound/footstep_component.gd" id="8_1u8w0"]
+[ext_resource type="Resource" path="res://sound/footsteps/humanoid_boots.tres" id="9_0odxb"]
+[ext_resource type="Script" uid="uid://bnyuipqfxvfwv" path="res://debug_interact_cone.gd" id="9_074og"]
+[ext_resource type="Resource" uid="uid://dctadh4ap6g0d" path="res://items/instances/test_cube.tres" id="10_dg77c"]
+[ext_resource type="Script" uid="uid://cc4n6n8twolxm" path="res://items/weapons/weapon_component.gd" id="10_lswn8"]
+[ext_resource type="Resource" uid="uid://b2hlfa730540y" path="res://interaction/pick_up_interaction.tres" id="11_ycdy4"]
+[ext_resource type="Resource" uid="uid://ftd4tf66ov5e" path="res://items/instances/red_cube.tres" id="12_vivmo"]
+[ext_resource type="Resource" uid="uid://bcb04ionpou6d" path="res://items/instances/green_cube.tres" id="13_2cqfq"]
+[ext_resource type="Resource" uid="uid://xeuqxt3xk216" path="res://items/instances/black_cube.tres" id="14_yaehf"]
+[ext_resource type="Resource" uid="uid://cue6a5ybopadv" path="res://items/instances/white_cube.tres" id="15_074og"]
+[ext_resource type="Script" uid="uid://dwmggv6uyjlps" path="res://inventory/inventory_ui.gd" id="16_2cqfq"]
+[ext_resource type="Resource" path="res://items/instances/brown_box.tres" id="18_cegan"]
+[ext_resource type="Script" uid="uid://bandqkshx0hl3" path="res://time_of_day.gd" id="20_82xsv"]
+[ext_resource type="PackedScene" uid="uid://l1jyrtfa1m4a" path="res://entities/chudley.tscn" id="21_getpj"]
+[ext_resource type="Resource" path="res://items/instances/prototype_weapon.tres" id="23_xuqvo"]
+[ext_resource type="Resource" path="res://items/instances/test_ammo.tres" id="24_qsp4k"]
+[ext_resource type="PackedScene" path="res://entities/rat.tscn" id="25_0odxb"]
+[ext_resource type="PackedScene" path="res://doors/test_doorway.tscn" id="29_qsp4k"]
+[ext_resource type="Resource" path="res://items/instances/brass_key.tres" id="30_kq58d"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_0xm2m"]
+
+[sub_resource type="Sky" id="Sky_h2yge"]
+sky_material = SubResource("ProceduralSkyMaterial_0xm2m")
+
+[sub_resource type="Environment" id="Environment_1bvp3"]
+background_mode = 2
+sky = SubResource("Sky_h2yge")
+ambient_light_source = 2
+ambient_light_color = Color(0.6, 0.65, 0.7, 1)
+ambient_light_energy = 0.6
+tonemap_mode = 2
+
+[sub_resource type="BoxMesh" id="BoxMesh_7mycd"]
+size = Vector3(20, 0.5, 20)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_272bh"]
+size = Vector3(20, 0.5, 20)
+
+[sub_resource type="BoxMesh" id="BoxMesh_kek77"]
+size = Vector3(20, 4, 0.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4c57u"]
+size = Vector3(20, 4, 0.5)
+
+[sub_resource type="BoxMesh" id="BoxMesh_dg77c"]
+size = Vector3(20, 4, 0.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ycdy4"]
+size = Vector3(20, 4, 0.5)
+
+[sub_resource type="BoxMesh" id="BoxMesh_vivmo"]
+size = Vector3(0.5, 4, 20)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2cqfq"]
+size = Vector3(0.5, 4, 20)
+
+[sub_resource type="BoxMesh" id="BoxMesh_074og"]
+size = Vector3(0.5, 4, 20)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cegan"]
+size = Vector3(0.5, 4, 20)
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_ig7tw"]
+height = 1.6
+radius = 0.3
+
+[sub_resource type="BoxMesh" id="BoxMesh_0xm2m"]
+size = Vector3(1, 0.7, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_h2yge"]
+size = Vector3(1, 0.7, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_lquwl"]
+size = Vector3(1, 1.25, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7mycd"]
+size = Vector3(1, 1.25, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_5vw27"]
+size = Vector3(3, 0.5, 3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_kek77"]
+size = Vector3(3, 0.5, 3)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_a6jrf"]
+albedo_color = Color(0.55, 0.8, 1, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xuqvo"]
+albedo_color = Color(0.85, 0.15, 0.15, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_qsp4k"]
+albedo_color = Color(0.2, 0.8, 0.3, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_kq58d"]
+albedo_color = Color(0.03, 0.03, 0.03, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_seu75"]
+albedo_color = Color(0.95, 0.95, 0.95, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_htxhm"]
+albedo_color = Color(0.72, 0.55, 0.36, 1)
+roughness = 0.4
+
+[node name="Main" type="Node3D" unique_id=1380124966]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=674845154]
+environment = SubResource("Environment_1bvp3")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1557610275]
+transform = Transform3D(0.81915206, 0.43938506, -0.36868784, 0, 0.64278764, 0.76604444, 0.57357645, -0.62750685, 0.5265408, 0, 0, 0)
+light_color = Color(1, 0.96, 0.9, 1)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Room" type="Node3D" parent="." unique_id=188500987]
+
+[node name="Floor" type="StaticBody3D" parent="Room" unique_id=968070192]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Room/Floor" unique_id=986269118]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_7mycd")
+
+[node name="Collision" type="CollisionShape3D" parent="Room/Floor" unique_id=70320504]
+shape = SubResource("BoxShape3D_272bh")
+
+[node name="WallNorth" type="StaticBody3D" parent="Room" unique_id=519467356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -10)
+
+[node name="Mesh" type="MeshInstance3D" parent="Room/WallNorth" unique_id=2087847319]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_kek77")
+
+[node name="Collision" type="CollisionShape3D" parent="Room/WallNorth" unique_id=427794522]
+shape = SubResource("BoxShape3D_4c57u")
+
+[node name="WallSouth" type="StaticBody3D" parent="Room" unique_id=1024178971]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 10)
+
+[node name="Mesh" type="MeshInstance3D" parent="Room/WallSouth" unique_id=1959851712]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_dg77c")
+
+[node name="Collision" type="CollisionShape3D" parent="Room/WallSouth" unique_id=427737148]
+shape = SubResource("BoxShape3D_ycdy4")
+
+[node name="WallEast" type="StaticBody3D" parent="Room" unique_id=2009479909]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 2, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Room/WallEast" unique_id=1776099246]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_vivmo")
+
+[node name="Collision" type="CollisionShape3D" parent="Room/WallEast" unique_id=1629310583]
+shape = SubResource("BoxShape3D_2cqfq")
+
+[node name="WallWest" type="StaticBody3D" parent="Room" unique_id=491078827]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 2, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Room/WallWest" unique_id=36062490]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_074og")
+
+[node name="Collision" type="CollisionShape3D" parent="Room/WallWest" unique_id=454296908]
+shape = SubResource("BoxShape3D_cegan")
+
+[node name="Player" type="CharacterBody3D" parent="." unique_id=2113905052]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+collision_mask = 5
+script = ExtResource("1_ig7tw")
+
+[node name="Collision" type="CollisionShape3D" parent="Player" unique_id=1224343963]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.7, 0)
+shape = SubResource("CylinderShape3D_ig7tw")
+
+[node name="Camera" type="Camera3D" parent="Player" unique_id=555256369]
+current = true
+
+[node name="EquippedItem" parent="Player/Camera" unique_id=266669094 instance=ExtResource("3_5vw27")]
+
+[node name="Interactor" type="Node" parent="Player" unique_id=1924536369]
+script = ExtResource("3_272bh")
+
+[node name="InventoryComponent" parent="Player" unique_id=68469250 instance=ExtResource("5_efxa6")]
+
+[node name="Equipment" type="Node" parent="Player" unique_id=131592551]
+script = ExtResource("6_yaehf")
+
+[node name="Hearing" type="Node" parent="Player" unique_id=1995529083]
+script = ExtResource("7_ryguw")
+hearing_range = 30.0
+hearing_threshold_db = 5.0
+ignore_self = false
+
+[node name="Footsteps" type="Node" parent="Player" unique_id=56929702]
+script = ExtResource("8_1u8w0")
+profile = ExtResource("9_0odxb")
+
+[node name="Weapon" type="Node" parent="Player" unique_id=573385270]
+script = ExtResource("10_lswn8")
+
+[node name="Course" type="Node3D" parent="." unique_id=434734192]
+
+[node name="JumpBlock" type="StaticBody3D" parent="Course" unique_id=1100705564]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0.35, -3)
+
+[node name="Mesh" type="MeshInstance3D" parent="Course/JumpBlock" unique_id=2013719334]
+material_override = ExtResource("3_lquwl")
+mesh = SubResource("BoxMesh_0xm2m")
+
+[node name="Collision" type="CollisionShape3D" parent="Course/JumpBlock" unique_id=1814020667]
+shape = SubResource("BoxShape3D_h2yge")
+
+[node name="CrouchJumpBlock" type="StaticBody3D" parent="Course" unique_id=60091017]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0.625, -3)
+
+[node name="Mesh" type="MeshInstance3D" parent="Course/CrouchJumpBlock" unique_id=1667398693]
+material_override = ExtResource("3_lquwl")
+mesh = SubResource("BoxMesh_lquwl")
+
+[node name="Collision" type="CollisionShape3D" parent="Course/CrouchJumpBlock" unique_id=218847460]
+shape = SubResource("BoxShape3D_7mycd")
+
+[node name="DuckBlock" type="StaticBody3D" parent="Course" unique_id=1078611124]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, -6.5)
+
+[node name="Mesh" type="MeshInstance3D" parent="Course/DuckBlock" unique_id=1530340186]
+material_override = ExtResource("3_lquwl")
+mesh = SubResource("BoxMesh_5vw27")
+
+[node name="Collision" type="CollisionShape3D" parent="Course/DuckBlock" unique_id=1918468939]
+shape = SubResource("BoxShape3D_kek77")
+
+[node name="DebugOverlay" type="CanvasLayer" parent="." unique_id=931906798]
+layer = 10
+script = ExtResource("2_0xm2m")
+
+[node name="VelocityLabel" type="Label" parent="DebugOverlay" unique_id=1356174436]
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 700.0
+offset_bottom = 110.0
+text = "FPS: 0   Frame: 0.0 ms
+Player World Velocity (m/s)  X 0.00   Y 0.00   Z 0.00
+Player Velocity (m/s)  X 0.00   Y 0.00   Z 0.00"
+
+[node name="InteractCone" type="Control" parent="DebugOverlay" unique_id=520342900]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("9_074og")
+
+[node name="PauseMenu" type="CanvasLayer" parent="." unique_id=282348531]
+process_mode = 3
+layer = 100
+script = ExtResource("3_h2yge")
+
+[node name="Root" type="Control" parent="PauseMenu" unique_id=1009716782]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Dim" type="ColorRect" parent="PauseMenu/Root" unique_id=1908429628]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.2)
+
+[node name="Layout" type="VBoxContainer" parent="PauseMenu/Root" unique_id=1400008443]
+layout_mode = 0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -160.0
+offset_top = 80.0
+offset_right = 160.0
+offset_bottom = 400.0
+
+[node name="PausedLabel" type="Label" parent="PauseMenu/Root/Layout" unique_id=386078238]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+text = "Paused"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="PauseMenu/Root/Layout" unique_id=1309662597]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Resume"
+
+[node name="SaveLoadButton" type="Button" parent="PauseMenu/Root/Layout" unique_id=34066261]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Save / Load"
+
+[node name="OptionsButton" type="Button" parent="PauseMenu/Root/Layout" unique_id=746618877]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Options"
+
+[node name="QuitButton" type="Button" parent="PauseMenu/Root/Layout" unique_id=510614897]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Quit"
+
+[node name="OptionsLayout" type="VBoxContainer" parent="PauseMenu/Root" unique_id=212242099]
+visible = false
+layout_mode = 0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 80.0
+offset_right = 260.0
+offset_bottom = 520.0
+
+[node name="OptionsLabel" type="Label" parent="PauseMenu/Root/OptionsLayout" unique_id=482763405]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+text = "Options"
+horizontal_alignment = 1
+
+[node name="SettingsGrid" type="GridContainer" parent="PauseMenu/Root/OptionsLayout" unique_id=2062961991]
+layout_mode = 2
+size_flags_horizontal = 4
+columns = 2
+
+[node name="VSyncLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=141531541]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "VSync"
+
+[node name="VSyncOption" type="OptionButton" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=130562377]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+
+[node name="WindowModeLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1374383849]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "Window Mode"
+
+[node name="WindowModeOption" type="OptionButton" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1327425689]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+
+[node name="ResolutionLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1515800839]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "Resolution"
+
+[node name="ResolutionOption" type="OptionButton" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1858498809]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+
+[node name="FOVLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1815042127]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "Field of View"
+
+[node name="FOVRow" type="HBoxContainer" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1915109715]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+
+[node name="FOVSlider" type="HSlider" parent="PauseMenu/Root/OptionsLayout/SettingsGrid/FOVRow" unique_id=484600843]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 60.0
+max_value = 120.0
+value = 75.0
+
+[node name="FOVValueLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid/FOVRow" unique_id=924652651]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+text = "75°"
+horizontal_alignment = 1
+
+[node name="LanguageLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1574066238]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "Language"
+
+[node name="LanguageOption" type="OptionButton" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1248477356]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+
+[node name="OptionsButtons" type="HBoxContainer" parent="PauseMenu/Root/OptionsLayout" unique_id=129753785]
+layout_mode = 2
+alignment = 1
+
+[node name="BackButton" type="Button" parent="PauseMenu/Root/OptionsLayout/OptionsButtons" unique_id=1338413973]
+custom_minimum_size = Vector2(160, 40)
+layout_mode = 2
+text = "Back"
+
+[node name="ApplyButton" type="Button" parent="PauseMenu/Root/OptionsLayout/OptionsButtons" unique_id=485105534]
+custom_minimum_size = Vector2(160, 40)
+layout_mode = 2
+text = "Apply"
+
+[node name="WorldItems" type="Node3D" parent="." unique_id=703444233]
+
+[node name="BlueCube" parent="WorldItems" unique_id=1342490670 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, -2)
+can_pick_up = true
+item = ExtResource("10_dg77c")
+interaction = ExtResource("11_ycdy4")
+
+[node name="Placeholder" parent="WorldItems/BlueCube/Visual" parent_id_path=PackedInt32Array(1342490670, 342244502) index="0" unique_id=2035552438]
+material_override = SubResource("StandardMaterial3D_a6jrf")
+
+[node name="RedCube" parent="WorldItems" unique_id=511908707 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0.05, -2)
+can_pick_up = true
+item = ExtResource("12_vivmo")
+interaction = ExtResource("11_ycdy4")
+
+[node name="Placeholder" parent="WorldItems/RedCube/Visual" parent_id_path=PackedInt32Array(511908707, 342244502) index="0" unique_id=2035552438]
+material_override = SubResource("StandardMaterial3D_xuqvo")
+
+[node name="GreenCube" parent="WorldItems" unique_id=1991544746 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0.05, -2)
+can_pick_up = true
+item = ExtResource("13_2cqfq")
+interaction = ExtResource("11_ycdy4")
+
+[node name="Placeholder" parent="WorldItems/GreenCube/Visual" parent_id_path=PackedInt32Array(1991544746, 342244502) index="0" unique_id=2035552438]
+material_override = SubResource("StandardMaterial3D_qsp4k")
+
+[node name="BlackCube" parent="WorldItems" unique_id=1980463464 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.05, -2)
+can_pick_up = true
+item = ExtResource("14_yaehf")
+interaction = ExtResource("11_ycdy4")
+
+[node name="Placeholder" parent="WorldItems/BlackCube/Visual" parent_id_path=PackedInt32Array(1980463464, 342244502) index="0" unique_id=2035552438]
+material_override = SubResource("StandardMaterial3D_kq58d")
+
+[node name="WhiteCube" parent="WorldItems" unique_id=754813829 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.05, -2)
+can_pick_up = true
+item = ExtResource("15_074og")
+interaction = ExtResource("11_ycdy4")
+
+[node name="Placeholder" parent="WorldItems/WhiteCube/Visual" parent_id_path=PackedInt32Array(754813829, 342244502) index="0" unique_id=2035552438]
+material_override = SubResource("StandardMaterial3D_seu75")
+
+[node name="BrownBox" parent="WorldItems" unique_id=1630848718 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.2, -2)
+can_pick_up = true
+player_collidable = true
+item = ExtResource("18_cegan")
+interaction = ExtResource("11_ycdy4")
+
+[node name="Placeholder" parent="WorldItems/BrownBox/Visual" parent_id_path=PackedInt32Array(1630848718, 342244502) index="0" unique_id=2035552438]
+transform = Transform3D(4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0)
+material_override = SubResource("StandardMaterial3D_htxhm")
+
+[node name="PrototypeWeapon" parent="WorldItems" unique_id=1226705772 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.05, 0.8)
+can_pick_up = true
+item = ExtResource("23_xuqvo")
+interaction = ExtResource("11_ycdy4")
+
+[node name="TestAmmo" parent="WorldItems" unique_id=628704093 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.05, 0.3)
+can_pick_up = true
+item = ExtResource("24_qsp4k")
+interaction = ExtResource("11_ycdy4")
+
+[node name="InventoryUI" type="CanvasLayer" parent="." unique_id=611621386]
+process_mode = 3
+layer = 90
+script = ExtResource("16_2cqfq")
+
+[node name="Root" type="Control" parent="InventoryUI" unique_id=22765197]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Dim" type="ColorRect" parent="InventoryUI/Root" unique_id=240588534]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.45)
+
+[node name="Center" type="CenterContainer" parent="InventoryUI/Root" unique_id=1683289782]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="InventoryUI/Root/Center" unique_id=826034138]
+custom_minimum_size = Vector2(720, 420)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="InventoryUI/Root/Center/Panel" unique_id=2114542661]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="InventoryUI/Root/Center/Panel/Margin" unique_id=1009449676]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="InventoryUI/Root/Center/Panel/Margin/VBox" unique_id=855490569]
+layout_mode = 2
+text = "Inventory"
+horizontal_alignment = 1
+
+[node name="Items" type="VBoxContainer" parent="InventoryUI/Root/Center/Panel/Margin/VBox" unique_id=1419136425]
+layout_mode = 2
+
+[node name="Equipment" type="VBoxContainer" parent="InventoryUI/Root/Center/Panel/Margin/VBox" unique_id=1507657023]
+layout_mode = 2
+
+[node name="EquipmentLabel" type="Label" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment" unique_id=1612773553]
+layout_mode = 2
+text = "Equipment"
+
+[node name="PrimaryRow" type="HBoxContainer" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment" unique_id=223155171]
+layout_mode = 2
+
+[node name="PrimaryLabel" type="Label" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment/PrimaryRow" unique_id=1655802577]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Primary: Empty"
+
+[node name="UnequipPrimaryButton" type="Button" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment/PrimaryRow" unique_id=772615434]
+visible = false
+layout_mode = 2
+text = "Unequip"
+
+[node name="SecondaryRow" type="HBoxContainer" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment" unique_id=1224816318]
+layout_mode = 2
+
+[node name="SecondaryLabel" type="Label" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment/SecondaryRow" unique_id=932767298]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Secondary: Empty"
+
+[node name="UnequipSecondaryButton" type="Button" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment/SecondaryRow" unique_id=1249324739]
+visible = false
+layout_mode = 2
+text = "Unequip"
+
+[node name="TimeOfDay" type="Node" parent="." unique_id=198975240]
+script = ExtResource("20_82xsv")
+
+[node name="Entities" type="Node3D" parent="." unique_id=1032355910]
+
+[node name="Chudley" parent="Entities" unique_id=1891719816 instance=ExtResource("21_getpj")]
+transform = Transform3D(-3.6199901e-06, 0, 1, 0, 1, 0, -1, 0, -3.6199901e-06, 3, 1.5, 0)
+
+[node name="Rat" parent="Entities" unique_id=1677492684 instance=ExtResource("25_0odxb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.05, 1.5)
+
+[node name="TestDoorway" parent="." unique_id=334313794 instance=ExtResource("29_qsp4k")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4)
+
+[node name="BrassKeyPickup" parent="." unique_id=518721867 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, -2.6)
+can_pick_up = true
+item = ExtResource("30_kq58d")
+interaction = ExtResource("11_ycdy4")
+
+[editable path="WorldItems/BlueCube"]
+[editable path="WorldItems/RedCube"]
+[editable path="WorldItems/GreenCube"]
+[editable path="WorldItems/BlackCube"]
+[editable path="WorldItems/WhiteCube"]
+[editable path="WorldItems/BrownBox"]

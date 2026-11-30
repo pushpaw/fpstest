@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="FootstepProfile" format=3]
+
+[ext_resource type="Script" path="res://sound/footstep_profile.gd" id="1_profile"]
+[ext_resource type="Script" path="res://sound/sound_definition.gd" id="2_sound"]
+[ext_resource type="Resource" path="res://sound/definitions/footsteps/rat_step_01.tres" id="3_step"]
+[ext_resource type="Resource" path="res://sound/definitions/footsteps/rat_step_02.tres" id="4_step"]
+
+[resource]
+script = ExtResource("1_profile")
+gait_length = 0.18
+min_speed = 0.15
+base_gain_db = -10.0
+crouch_gain_db = 0.0
+sound_offset = Vector3(0, -0.05, 0)
+step_sounds = Array[ExtResource("2_sound")]([ExtResource("3_step"), ExtResource("4_step")])

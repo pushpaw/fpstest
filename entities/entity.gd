@@ -1,0 +1,546 @@
+class_name Entity
+extends CharacterBody3D
+## Runtime body for an NPC or creature. Entity reads its EntityDefinition, builds
+## the collision and visual bits, then hands optional work off to small helpers:
+## timed barks, a talk interaction, and the AI brain.
+
+const DEFAULT_DEATH_ANIMATION := preload("res://entities/death_fall.tres")
+const HUMANOID_BODY_SCENE := preload("res://entities/humanoid_body.tscn")
+const DEATH_PIVOT_NAME := "DeathPivot"
+const DEATH_PLAYER_NAME := "DeathAnimation"
+
+signal health_changed(health: float, max_health: float)
+signal damage_region_hit(region_id: StringName, amount: float, position: Vector3)
+signal died
+
+@export var definition: EntityDefinition
+@export var save_id: StringName = &""
+
+var health: float = 0.0
+
+## ConversationManager flips this while the player is talking to us.
+var ai_locked: bool = false
+
+@onready var inventory_component: InventoryComponent = get_node_or_null("InventoryComponent") as InventoryComponent
+
+var _ai: EntityAI
+var _bark_timer: Timer
+var _last_bark_index: int = -1
+var _rng := RandomNumberGenerator.new()
+var _dead: bool = false
+var _visual_root: Node3D
+var _head_pivot: Node3D
+var _npc_camera: Camera3D
+var _vision_cone: MeshInstance3D
+var _death_pivot: Node3D
+var _death_player: AnimationPlayer
+
+func _ready() -> void:
+	add_to_group("entities")
+	add_to_group("perception_targets")
+	_apply_definition()
+	_setup_barks()
+	_setup_interaction()
+	_setup_ai()
+	_setup_footsteps()
+
+func _apply_definition() -> void:
+	if definition == null:
+		return
+	health = definition.max_health
+	collision_layer = definition.collision_layer
+	collision_mask = definition.collision_mask
+	var offset := definition.get_body_center_offset()
+	var collision := get_node_or_null("Collision") as CollisionShape3D
+	if collision == null:
+		collision = CollisionShape3D.new()
+		collision.name = "Collision"
+		add_child(collision)
+	collision.position = offset
+	collision.shape = _build_shape()
+	if definition is HumanoidDefinition:
+		_apply_humanoid_body()
+		return
+	var visual := get_node_or_null("Visual") as Node3D
+	if visual == null:
+		visual = Node3D.new()
+		visual.name = "Visual"
+		add_child(visual)
+	_visual_root = visual
+	var placeholder := visual.get_node_or_null("Placeholder") as MeshInstance3D
+	if definition.model_scene != null:
+		# A real model wins; hide the placeholder so we do not draw both.
+		var model := definition.model_scene.instantiate() as Node3D
+		if model != null:
+			model.scale = Vector3.ONE * definition.model_scale
+			model.position = definition.model_offset
+			visual.add_child(model)
+		if placeholder != null:
+			placeholder.visible = false
+		return
+	if placeholder == null:
+		placeholder = MeshInstance3D.new()
+		placeholder.name = "Placeholder"
+		visual.add_child(placeholder)
+	placeholder.visible = true
+	placeholder.position = offset
+	placeholder.mesh = _build_mesh()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = definition.color
+	material.roughness = 0.5
+	placeholder.material_override = material
+
+func _apply_humanoid_body() -> void:
+	var old_visual := get_node_or_null("Visual") as Node3D
+	if old_visual != null:
+		old_visual.queue_free()
+	var body := get_node_or_null("HumanoidBody") as Node3D
+	if body == null:
+		body = HUMANOID_BODY_SCENE.instantiate() as Node3D
+		body.name = "HumanoidBody"
+		add_child(body)
+	body.position = Vector3(0.0, -definition.eye_height, 0.0)
+	body.scale = Vector3.ONE * maxf(definition.eye_height / 1.5, 0.1)
+	_visual_root = body.get_node_or_null("Visual") as Node3D
+	_head_pivot = body.get_node_or_null("Visual/HeadPivot") as Node3D
+	_npc_camera = body.get_node_or_null("Visual/HeadPivot/NpcCamera") as Camera3D
+	var sight_range := 9.0
+	if _npc_camera != null:
+		var fov := definition.camera_fov
+		if definition.ai_profile != null:
+			fov = definition.ai_profile.sight_angle_degrees
+			sight_range = definition.ai_profile.sight_range
+		_npc_camera.fov = clampf(fov, 1.0, 179.0)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = definition.color
+	material.roughness = 0.55
+	for mesh in body.find_children("*", "MeshInstance3D", true, false):
+		(mesh as MeshInstance3D).material_override = material
+	if _npc_camera != null:
+		_build_vision_cone(_npc_camera, _npc_camera.fov, sight_range)
+
+func _build_vision_cone(camera: Camera3D, fov_degrees: float, sight_range: float) -> void:
+	var cone := MeshInstance3D.new()
+	cone.name = "VisionCone"
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.0
+	mesh.bottom_radius = tan(deg_to_rad(clampf(fov_degrees, 1.0, 179.0) * 0.5)) * maxf(sight_range, 0.1)
+	mesh.height = maxf(sight_range, 0.1)
+	mesh.radial_segments = 32
+	cone.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 1.0, 0.0, 0.05)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.no_depth_test = false
+	cone.material_override = material
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cone.position = Vector3(0.0, 0.0, -mesh.height * 0.5)
+	cone.rotation.x = PI * 0.5
+	cone.visible = false
+	camera.add_child(cone)
+	_vision_cone = cone
+
+func _setup_barks() -> void:
+	if definition == null or not definition.timed_barks or definition.bark_set == null or definition.bark_set.barks.is_empty():
+		return
+	_rng.randomize()
+	_bark_timer = Timer.new()
+	_bark_timer.name = "BarkTimer"
+	_bark_timer.one_shot = true
+	_bark_timer.timeout.connect(_on_bark_timeout)
+	add_child(_bark_timer)
+	_schedule_next_bark()
+
+func get_bark_anchor() -> Vector3:
+	if definition == null:
+		return global_position + Vector3.UP * 2.0
+	# Put the bubble just above the top of the body, with a little breathing room.
+	var top := definition.get_body_height() * 0.5 + definition.get_body_center_offset().y
+	return global_position + Vector3.UP * (top + 0.4)
+
+func _setup_interaction() -> void:
+	if definition == null or not definition.has_conversation or definition.conversation_file.is_empty():
+		return
+	var component := _ensure_interaction_component()
+	component.interaction = TalkInteraction.new()
+
+func _ensure_interaction_component() -> InteractionComponent:
+	var component := get_node_or_null("Interaction") as InteractionComponent
+	if component == null:
+		component = InteractionComponent.new()
+		component.name = "Interaction"
+		add_child(component)
+	return component
+
+func get_inventory() -> Inventory:
+	if inventory_component == null:
+		return null
+	return inventory_component.inventory
+
+func get_npc_camera() -> Camera3D:
+	return _npc_camera
+
+func get_head_turn_range_degrees() -> float:
+	return definition.head_turn_range_degrees if definition != null else 0.0
+
+func set_head_yaw_degrees(value: float) -> void:
+	if _head_pivot != null:
+		_head_pivot.rotation.y = deg_to_rad(value)
+
+func set_vision_debug_visible(value: bool) -> void:
+	if _vision_cone != null:
+		_vision_cone.visible = value
+
+func get_interactable_name() -> String:
+	if definition != null:
+		return definition.get_localized_display_name()
+	return name
+
+func get_health() -> float:
+	return health
+
+func get_max_health() -> float:
+	return definition.max_health if definition != null else 0.0
+
+func is_alive() -> bool:
+	return not _dead and health > 0.0
+
+func is_dead() -> bool:
+	return _dead
+
+## Apply damage from combat, traps, scripts, etc. Returns the amount actually lost.
+func take_damage(amount: float) -> float:
+	if amount <= 0.0 or _dead:
+		return 0.0
+	var before := health
+	health = maxf(health - amount, 0.0)
+	var applied := before - health
+	if applied > 0.0:
+		health_changed.emit(health, get_max_health())
+		if health <= 0.0:
+			_die()
+	return applied
+
+## Heal a living entity. Dead entities stay dead for now.
+func heal(amount: float) -> float:
+	if amount <= 0.0 or _dead or health <= 0.0:
+		return 0.0
+	var before := health
+	health = minf(health + amount, get_max_health())
+	var applied := health - before
+	if applied > 0.0:
+		health_changed.emit(health, get_max_health())
+	return applied
+
+## Directly clamp health to the valid range. Useful for save/load and debug tools.
+func set_health(value: float) -> void:
+	if _dead:
+		return
+	var clamped := clampf(value, 0.0, get_max_health())
+	if is_equal_approx(clamped, health):
+		return
+	health = clamped
+	health_changed.emit(health, get_max_health())
+	if health <= 0.0:
+		_die()
+
+func apply_region_damage(region, base_damage: float, hit_position: Vector3 = Vector3.ZERO) -> float:
+	if region == null or _dead or base_damage <= 0.0:
+		return 0.0
+	var applied := take_damage(base_damage * maxf(region.damage_multiplier, 0.0))
+	if applied > 0.0:
+		damage_region_hit.emit(region.region_id, applied, hit_position)
+	return applied
+
+func _die() -> void:
+	if _dead:
+		return
+	_dead = true
+	health = 0.0
+	velocity = Vector3.ZERO
+	ai_locked = true
+	_shutdown_ai()
+	_shutdown_barks()
+	_shutdown_footsteps()
+	_set_death_interaction()
+	_setup_death_pose()
+	_play_death_animation()
+	died.emit()
+
+func _shutdown_ai() -> void:
+	if _ai != null:
+		_ai.shutdown()
+
+func _shutdown_barks() -> void:
+	if _bark_timer != null:
+		_bark_timer.stop()
+
+func _shutdown_footsteps() -> void:
+	var footsteps := get_node_or_null("Footsteps")
+	if footsteps != null:
+		footsteps.set_physics_process(false)
+
+func _set_death_interaction() -> void:
+	var component := get_node_or_null("Interaction") as InteractionComponent
+	if get_inventory() == null:
+		if component != null:
+			component.queue_free()
+		return
+	if component == null:
+		component = _ensure_interaction_component()
+	component.interactions.clear()
+	component.interaction = LootInteraction.new()
+
+func _setup_death_pose() -> void:
+	if definition == null:
+		return
+	if _death_pivot == null:
+		_death_pivot = get_node_or_null(DEATH_PIVOT_NAME) as Node3D
+	if _death_pivot == null:
+		_death_pivot = Node3D.new()
+		_death_pivot.name = DEATH_PIVOT_NAME
+		add_child(_death_pivot)
+	# Entity origins sit at eye height; this puts the fall pivot on the floor.
+	_death_pivot.position = Vector3(0.0, -definition.eye_height, 0.0)
+	var visual := _visual_root
+	if visual == null or not is_instance_valid(visual):
+		visual = get_node_or_null("Visual") as Node3D
+	if visual != null and visual.get_parent() != _death_pivot:
+		visual.reparent(_death_pivot, true)
+	# The upright body collider would leave an invisible obstacle. Replace it with
+	# a low corpse hitbox so the fallen body is what the player aims at.
+	var collision := get_node_or_null("Collision") as CollisionShape3D
+	if collision != null:
+		collision.disabled = true
+	_setup_corpse_hitbox()
+
+func _setup_corpse_hitbox() -> void:
+	var area := get_node_or_null("CorpseHitbox") as Area3D
+	if area == null:
+		area = Area3D.new()
+		area.name = "CorpseHitbox"
+		area.collision_layer = 1
+		area.collision_mask = 0
+		area.monitoring = false
+		add_child(area)
+	var body_height := definition.get_body_height()
+	var width := maxf(definition.body_radius * 2.0, 0.2)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(maxf(body_height, 0.1), width, width)
+	var collision_shape := area.get_node_or_null("Collision") as CollisionShape3D
+	if collision_shape == null:
+		collision_shape = CollisionShape3D.new()
+		collision_shape.name = "Collision"
+		area.add_child(collision_shape)
+	collision_shape.shape = shape
+	# Entity origins are at eye height. The box spans from the feet to the fallen
+	# body's far side, making the corpse easy to aim at from standing height.
+	collision_shape.position = Vector3(
+		shape.size.x * 0.5,
+		-definition.eye_height + width * 0.5,
+		0.0
+	)
+
+func _play_death_animation() -> void:
+	if _death_pivot == null:
+		return
+	var animation := DEFAULT_DEATH_ANIMATION
+	if definition != null and definition.death_animation != null:
+		animation = definition.death_animation
+	if animation == null:
+		_fall_back_death_pose()
+		return
+	_death_player = get_node_or_null(DEATH_PLAYER_NAME) as AnimationPlayer
+	if _death_player == null:
+		_death_player = AnimationPlayer.new()
+		_death_player.name = DEATH_PLAYER_NAME
+		_death_player.root_node = ^".."
+		add_child(_death_player)
+	var library := AnimationLibrary.new()
+	library.add_animation(&"death", animation)
+	_death_player.add_animation_library(&"", library)
+	_death_player.animation_finished.connect(_on_death_animation_finished, CONNECT_ONE_SHOT)
+	_death_player.play(&"death")
+
+func _fall_back_death_pose() -> void:
+	var tween := create_tween()
+	tween.tween_property(_death_pivot, "rotation", Vector3(0.0, 0.0, -PI * 0.5), 0.6)
+
+func _on_death_animation_finished(animation_name: StringName) -> void:
+	if animation_name != &"death" or _death_player == null:
+		return
+	var animation := _death_player.get_animation(&"death")
+	if animation != null:
+		_death_player.seek(animation.length, true)
+	_death_player.pause()
+
+func get_perception_tags() -> Array[StringName]:
+	if definition != null:
+		return definition.tags
+	return []
+
+## Used by sight checks: a rat is a much smaller visual target than a humanoid.
+func get_visual_size() -> float:
+	if definition != null:
+		return maxf(definition.get_body_height(), 0.01)
+	return 0.1
+
+func get_save_id() -> StringName:
+	# Prefer an explicit scene id, then the definition id, then the node name.
+	if not save_id.is_empty():
+		return save_id
+	if definition != null and not definition.id.is_empty():
+		return definition.id
+	return StringName(name)
+
+func get_conversation_file() -> String:
+	if definition == null:
+		return ""
+	return definition.conversation_file
+
+func get_ai() -> EntityAI:
+	return _ai
+
+func set_ai_locked(value: bool) -> void:
+	ai_locked = value
+
+func is_ai_locked() -> bool:
+	return ai_locked
+
+func _setup_ai() -> void:
+	if definition == null or definition.ai_profile == null:
+		return
+	# The AI brain is a child node so it can use its own _physics_process and
+	# hold perception/memory state without bloating Entity itself.
+	var ai := EntityAI.new()
+	ai.name = "AI"
+	add_child(ai)
+	ai.setup(
+		self,
+		definition.ai_profile,
+		definition.max_speed,
+		definition.acceleration,
+		definition.turn_speed,
+		definition.gravity_scale
+	)
+	_ai = ai
+
+func _setup_footsteps() -> void:
+	if definition == null or definition.footstep_profile == null:
+		return
+	var footsteps := FootstepComponent.new()
+	footsteps.name = "Footsteps"
+	footsteps.profile = definition.footstep_profile
+	add_child(footsteps)
+
+func _schedule_next_bark() -> void:
+	if _bark_timer == null or definition == null:
+		return
+	var minimum := maxf(definition.bark_interval_min, 0.1)
+	var maximum := maxf(definition.bark_interval_max, minimum)
+	_bark_timer.start(_rng.randf_range(minimum, maximum))
+
+func say_bark(bark_id: StringName) -> bool:
+	if definition == null or definition.bark_set == null:
+		return false
+	var bark := definition.bark_set.get_bark(bark_id)
+	if bark == null:
+		return false
+	BarkManager.emit_bark(self, bark, definition.bark_visual)
+	return true
+
+func _on_bark_timeout() -> void:
+	if definition == null or definition.bark_set == null or definition.bark_set.barks.is_empty():
+		return
+	var bark := _pick_bark()
+	if bark == null:
+		return
+	BarkManager.emit_bark(self, bark, definition.bark_visual)
+	_schedule_next_bark()
+
+func _pick_bark() -> BarkLine:
+	var barks := definition.bark_set.barks
+	var total := 0.0
+	for line in barks:
+		if line != null:
+			total += maxf(line.chance_modifier, 0.0)
+	if total <= 0.0:
+		return null
+	# Weighted pick: chance_modifier is the weight, so bigger values win more.
+	var roll := _rng.randf_range(0.0, total)
+	var index := -1
+	for i in barks.size():
+		var line := barks[i]
+		if line == null:
+			continue
+		var weight := maxf(line.chance_modifier, 0.0)
+		if roll < weight:
+			index = i
+			break
+		roll -= weight
+	if index == -1:
+		for i in range(barks.size() - 1, -1, -1):
+			var line := barks[i]
+			if line != null and line.chance_modifier > 0.0:
+				index = i
+				break
+	if index == -1:
+		return null
+	# Avoid repeating the exact same line twice in a row when we can.
+	if barks.size() > 1 and index == _last_bark_index:
+		for step in range(1, barks.size()):
+			var next_index := (index + step) % barks.size()
+			var next_line := barks[next_index]
+			if next_line != null and next_line.chance_modifier > 0.0:
+				index = next_index
+				break
+	_last_bark_index = index
+	return barks[index]
+
+func _build_shape() -> Shape3D:
+	match definition.body_shape:
+		EntityDefinition.BodyShape.CAPSULE:
+			var capsule := CapsuleShape3D.new()
+			capsule.radius = definition.body_radius
+			capsule.height = definition.get_body_height()
+			return capsule
+		EntityDefinition.BodyShape.CYLINDER:
+			var cylinder := CylinderShape3D.new()
+			cylinder.radius = definition.body_radius
+			cylinder.height = definition.get_body_height()
+			return cylinder
+		EntityDefinition.BodyShape.SPHERE:
+			var sphere := SphereShape3D.new()
+			sphere.radius = definition.body_radius
+			return sphere
+		EntityDefinition.BodyShape.BOX:
+			var box := BoxShape3D.new()
+			box.size = definition.body_size
+			return box
+	return null
+
+func _build_mesh() -> Mesh:
+	match definition.body_shape:
+		EntityDefinition.BodyShape.CAPSULE:
+			var capsule := CapsuleMesh.new()
+			capsule.radius = definition.body_radius
+			capsule.height = definition.get_body_height()
+			return capsule
+		EntityDefinition.BodyShape.CYLINDER:
+			var cylinder := CylinderMesh.new()
+			cylinder.top_radius = definition.body_radius
+			cylinder.bottom_radius = definition.body_radius
+			cylinder.height = definition.get_body_height()
+			return cylinder
+		EntityDefinition.BodyShape.SPHERE:
+			var sphere := SphereMesh.new()
+			sphere.radius = definition.body_radius
+			sphere.height = definition.body_radius * 2.0
+			return sphere
+		EntityDefinition.BodyShape.BOX:
+			var box := BoxMesh.new()
+			box.size = definition.body_size
+			return box
+	return null

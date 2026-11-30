@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="AITemperament" format=3]
+
+[ext_resource type="Script" path="res://entities/ai/ai_temperament.gd" id="1_temp"]
+
+[resource]
+script = ExtResource("1_temp")
+curiosity = 0.65
+habituation = 0.45
+vigilance = 0.5
+focus = 0.55
+memory_retention = 0.5
+aggression = 0.35
+bravery = 0.45
+caution = 0.55
+pain_sensitivity = 0.5
+threat_sensitivity = 0.55
+patience = 0.55
+persistence = 0.5
+sociability = 0.6
+territoriality = 0.45
+greed = 0.35
+impulsivity = 0.4

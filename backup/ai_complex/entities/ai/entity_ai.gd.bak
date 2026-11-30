@@ -1,0 +1,442 @@
+class_name EntityAI
+extends Node
+## This is the runtime brain for one entity. It owns perception, memory, and
+## behavior state, scores our AIBehavior resources, and drives the parent body.
+
+const GRAVITY := 9.8
+
+# Main collaborators. The body is the thing we move; the profile holds tuning;
+# memory and perception give us a world model to make decisions from.
+var _body: CharacterBody3D
+var _profile: AIProfile
+var _memory: AIMemory
+var _perception: AIPerception
+var _novelty: NoveltyTracker
+var _temperament: AITemperament
+var _feelings: AIFeelings
+var _behaviors: Array[AIBehavior] = []
+# Behavior resources are shared, so they stay stateless. This dictionary is where
+# each agent keeps its own behavior-specific state.
+var _behavior_states: Dictionary = {}
+# The behavior currently running, plus the countdown until we re-score everyone.
+var _current: AIBehavior
+var _behavior_elapsed: float = 0.0
+var _decision_timer: float = 0.0
+# The behavior asks us to move here; we turn that into velocity once per tick.
+var _desired_target: Vector3
+var _moving: bool = false
+# Game time driven by physics delta, so it naturally freezes while paused.
+var _time: float = 0.0
+# Cached movement stats from the host definition, used every physics tick.
+var _max_speed: float
+var _acceleration: float
+var _turn_speed: float
+var _gravity_scale: float
+var _spawn_position: Vector3
+# Future combat/damage can tell us what we are afraid of. Until then, flee falls
+# back to the latest remembered stimulus.
+var _threat_position: Vector3
+var _threat_time: float = -INF
+var _has_threat: bool = false
+var _last_reactive_bark_time: float = -INF
+
+func _ready() -> void:
+	# Make every brain easy to find later. The real setup work happens in setup().
+	add_to_group("ai_agents")
+
+## Here we wire up our components and cache the movement stats defined by the
+## entity. Entity calls this during its own initialization.
+func setup(body: CharacterBody3D, profile: AIProfile, max_speed: float, acceleration: float, turn_speed: float, gravity_scale: float) -> void:
+	_body = body
+	_profile = profile
+	# Clamp the host stats so a bad resource cannot produce negative speeds or a
+	# divide-by-zero-style acceleration value.
+	_max_speed = maxf(max_speed, 0.0)
+	_acceleration = maxf(acceleration, 0.1)
+	_turn_speed = maxf(turn_speed, 0.0)
+	_gravity_scale = gravity_scale
+	_spawn_position = body.global_position
+	# Every agent gets its own memory and perception helper. They are per-agent
+	# because two NPCs should not see or remember the same things.
+	_temperament = profile.temperament if profile.temperament != null else AITemperament.new()
+	_feelings = AIFeelings.new()
+	_memory = AIMemory.new()
+	_memory.setup(profile.memory_capacity, profile.memory_ttl, now())
+	_novelty = NoveltyTracker.new()
+	# Habituation changes both how fast we get bored and how quickly we recover.
+	_novelty.setup(
+		profile.novelty_repeat_penalty * lerpf(0.5, 1.5, _temperament.habituation),
+		profile.novelty_investigate_penalty * lerpf(0.5, 1.5, _temperament.habituation),
+		profile.novelty_recovery_rate * lerpf(1.5, 0.5, _temperament.habituation)
+	)
+	_perception = AIPerception.new()
+	_perception.name = "Perception"
+	add_child(_perception)
+	_perception.setup(body, profile, _memory, _novelty)
+	_perception.target_sighted.connect(_on_target_sighted)
+	_perception.target_visible.connect(_on_target_visible)
+	# Copy the shared behavior resources into our own list, and make sure each
+	# one has an id so we can use it as a state-dictionary key.
+	_behaviors.clear()
+	for i in profile.behaviors.size():
+		var behavior := profile.behaviors[i]
+		if behavior == null:
+			continue
+		if behavior.id.is_empty():
+			behavior.id = StringName("behavior_%d" % i)
+		_behaviors.append(behavior)
+	# Force a choice now so we have something active before the first physics tick.
+	_select_behavior(true)
+
+func _physics_process(delta: float) -> void:
+	# If setup has not run yet, or the host disappeared, there is nothing to drive.
+	if _body == null or not is_instance_valid(_body) or _profile == null or _memory == null or _perception == null:
+		return
+	# This is our game clock. Paused trees stop calling _physics_process, so the
+	# clock (and all memory ages) freeze with the rest of the game.
+	_time += delta
+	_behavior_elapsed += delta
+	# Feelings keep fading/recovering even while we are conversation-locked.
+	_feelings.tick(delta)
+	# Conversation or another system can freeze the brain without deleting it. We
+	# still decelerate and apply gravity so the body does not slide or float.
+	if _is_locked():
+		_halt(delta)
+		return
+	# Order matters here: sense the world, choose what we want, tick it, then move
+	# the body once so behaviors do not fight over move_and_slide().
+	var current_time := now()
+	# Perception handles the actual sight checks and writes events into memory.
+	_perception.update(current_time, delta)
+	# We do not need to re-score every frame; decision_interval keeps this cheap.
+	_decision_timer -= delta
+	if _decision_timer <= 0.0:
+		var interval := _profile.decision_interval * lerpf(1.2, 0.8, _temperament.impulsivity)
+		_decision_timer = maxf(interval, 0.05)
+		_select_behavior(false)
+	# Clear last tick's movement request. The active behavior can set a new one.
+	_moving = false
+	if _current != null:
+		_current.tick(self, delta)
+	# Now that the behavior has had its say, turn its intent into real movement.
+	_apply_movement(delta)
+
+## Stop the brain for good, e.g. when its body dies. Perception stays in the tree
+## but stops scanning; movement is cleared so the corpse does not slide.
+func shutdown() -> void:
+	_moving = false
+	if _perception != null:
+		_perception.set_enabled(false)
+	if _body != null and is_instance_valid(_body):
+		_body.velocity = Vector3.ZERO
+	set_physics_process(false)
+	set_process(false)
+
+func get_profile() -> AIProfile:
+	return _profile
+
+func get_temperament() -> AITemperament:
+	return _temperament
+
+func get_feelings() -> AIFeelings:
+	return _feelings
+
+## Future combat/damage code can call this to raise fear/anger and point us at
+## whatever just hurt or threatened us.
+func notify_threat(position: Vector3, fear_amount: float = 0.5, anger_amount: float = 0.0) -> void:
+	_threat_position = position
+	_threat_time = now()
+	_has_threat = true
+	_feelings.add_fear(fear_amount)
+	_feelings.add_anger(anger_amount)
+
+func has_threat() -> bool:
+	if _has_threat and now() - _threat_time <= _profile.memory_ttl:
+		return true
+	return not get_latest_perception_event().is_empty()
+
+func get_threat_position() -> Vector3:
+	if _has_threat and now() - _threat_time <= _profile.memory_ttl:
+		return _threat_position
+	var event := get_latest_perception_event()
+	if not event.is_empty():
+		return event.get("position", _spawn_position)
+	return _spawn_position
+
+func get_perception() -> AIPerception:
+	return _perception
+
+func get_memory() -> AIMemory:
+	return _memory
+
+## Current novelty for a stimulus key, with recovery already applied.
+func get_novelty(key: StringName) -> float:
+	if _novelty == null or key.is_empty():
+		return 1.0
+	return _novelty.peek(String(key), now())
+
+## Once we have actually reached a stimulus, make it less interesting next time.
+func mark_stimulus_investigated(key: StringName) -> void:
+	if _novelty != null and not key.is_empty():
+		_novelty.record_investigated(String(key), now())
+
+func get_latest_perception_event() -> Dictionary:
+	if _memory == null:
+		return {}
+	return _memory.get_latest()
+
+## All remembered events, for behaviors that want to compare candidates rather
+## than only look at the newest one.
+func get_perception_events() -> Array[Dictionary]:
+	if _memory == null:
+		return []
+	return _memory.get_all()
+
+## Behaviors store their own state in here, keyed by behavior id. We create the
+## dictionary lazily so behaviors can just ask for it and start writing.
+func get_behavior_state(id: StringName) -> Dictionary:
+	if not _behavior_states.has(id):
+		_behavior_states[id] = {}
+	return _behavior_states[id]
+
+## Fallback position for behaviors that do not have a target yet.
+func get_parent_position() -> Vector3:
+	if _body == null:
+		return Vector3.ZERO
+	return _body.global_position
+
+## These are the two movement verbs behaviors get: head somewhere, or stand still.
+## The actual velocity change happens later in _apply_movement().
+func move_to(target: Vector3) -> void:
+	_desired_target = target
+	_moving = true
+
+func stop() -> void:
+	_moving = false
+
+func is_at_position(target: Vector3) -> bool:
+	if _body == null or _profile == null:
+		return true
+	# Compare XZ only. Our actor origins sit at eye height, so a vertical
+	# difference should not make a target look unreachable.
+	var delta := target - _body.global_position
+	delta.y = 0.0
+	return delta.length() <= _profile.arrive_distance
+
+## General brain state: the spot we think of as "home". Behaviors can use this
+## for things like wandering or returning after a fight.
+func get_spawn_position() -> Vector3:
+	return _spawn_position
+
+## One shared game clock for memory, perception, and debug timestamps.
+func now() -> float:
+	return _time
+
+## Debug helper: what are we doing right now?
+func get_current_behavior_id() -> StringName:
+	if _current == null:
+		return &""
+	return _current.id
+
+func get_memory_count() -> int:
+	if _memory == null:
+		return 0
+	return _memory.get_count()
+
+## Re-score everything without switching. This asks each behavior how it feels
+## about the current world; the debug HUD uses it to show the priority stack.
+func get_behavior_scores() -> Dictionary:
+	var scores := {}
+	for behavior in _behaviors:
+		if behavior != null:
+			scores[String(behavior.id)] = behavior.evaluate(self)
+	return scores
+
+## A plain-data look at the brain for the AI debug tool. The null checks keep
+## the panel safe for the frame before setup or while the host is being freed.
+func get_debug_snapshot() -> Dictionary:
+	var scores := get_behavior_scores()
+	var current_id := get_current_behavior_id()
+	var state: Dictionary = {}
+	if not current_id.is_empty():
+		state = get_behavior_state(current_id).duplicate(true)
+	return {
+		"now": now(),
+		"current_behavior": String(current_id),
+		"current_priority": float(scores.get(String(current_id), 0.0)),
+		"scores": scores,
+		"memory": _memory.get_all() if _memory != null else [],
+		"memory_count": get_memory_count(),
+		"stimuli": _perception.get_recent_stimuli() if _perception != null else [],
+		"visible_count": _perception.get_visible_count() if _perception != null else 0,
+		"locked": _is_locked(),
+		"position": _body.global_position if _body != null else Vector3.ZERO,
+		"velocity": _body.velocity if _body != null else Vector3.ZERO,
+		"target": _desired_target,
+		"moving": _moving,
+		"spawn": _spawn_position,
+		"temperament": _temperament.to_dict() if _temperament != null else {},
+		"feelings": _feelings.to_dict() if _feelings != null else {},
+		"behavior_state": state,
+		"decision_timer": _decision_timer,
+		"profile": {
+			"sight_range": _profile.sight_range if _profile != null else 0.0,
+			"sight_angle_degrees": _profile.sight_angle_degrees if _profile != null else 0.0,
+			"hearing_range": _profile.hearing_range if _profile != null else 0.0,
+			"hearing_threshold_db": _profile.hearing_threshold_db if _profile != null else 0.0,
+			"memory_ttl": _profile.memory_ttl if _profile != null else 0.0,
+			"memory_capacity": _profile.memory_capacity if _profile != null else 0,
+			"switch_margin": _profile.switch_margin if _profile != null else 0.0,
+			"novelty_threshold": _profile.novelty_threshold if _profile != null else 0.0,
+			"novelty_repeat_penalty": _profile.novelty_repeat_penalty if _profile != null else 0.0,
+			"novelty_investigate_penalty": _profile.novelty_investigate_penalty if _profile != null else 0.0,
+		},
+	}
+
+func _select_behavior(force: bool) -> void:
+	# Some behaviors need time to play out even if their score starts falling.
+	if not force and _current != null and _behavior_elapsed < _current.min_commit_duration:
+		return
+	# Ask every behavior for a score and remember where the current one landed.
+	var best: AIBehavior
+	var best_score := -INF
+	var current_score := -INF
+	for behavior in _behaviors:
+		var score := behavior.evaluate(self)
+		if behavior == _current:
+			current_score = score
+		if score > best_score:
+			best_score = score
+			best = behavior
+	# No behaviors at all: cleanly exit whatever was running and stay idle.
+	if best == null:
+		if _current != null:
+			_current.exit(self)
+		_current = null
+		return
+	# Hysteresis: if our current behavior is still close to the best score, stay
+	# put instead of twitching between choices. Focus stretches that comfort zone.
+	var switch_margin := _profile.switch_margin * lerpf(0.6, 1.4, _temperament.focus)
+	# Urgent behaviors like fleeing can break through the normal comfort zone.
+	var best_interrupts := best.interrupt_hysteresis and best != _current
+	if not force and _current != null and current_score > 0.0:
+		if not best_interrupts and current_score + switch_margin >= best_score:
+			return
+	# Already doing the best thing: no transition needed.
+	if best == _current:
+		return
+	# Otherwise hand off cleanly so the old behavior can drop any temporary state
+	# and the new one can set itself up.
+	if _current != null:
+		_current.exit(self)
+	_current = best
+	_behavior_elapsed = 0.0
+	_current.enter(self)
+
+func _apply_movement(delta: float) -> void:
+	# Behaviors only give us a target. We turn that into a horizontal direction
+	# and a desired velocity; vertical movement is handled separately below.
+	var desired := Vector3.ZERO
+	if _moving:
+		var to_target := _desired_target - _body.global_position
+		to_target.y = 0.0
+		if to_target.length() > 0.001:
+			var direction := to_target.normalized()
+			_rotate_towards(direction, delta)
+			desired = direction * _max_speed
+	# Accelerate toward the desired velocity instead of snapping, which gives
+	# starts and stops a little weight. move_and_slide then resolves collisions.
+	var horizontal := Vector3(_body.velocity.x, 0.0, _body.velocity.z)
+	horizontal = horizontal.move_toward(desired, _acceleration * delta)
+	_body.velocity.x = horizontal.x
+	_body.velocity.z = horizontal.z
+	_apply_gravity(delta)
+	_body.move_and_slide()
+
+## While locked we still want to stop smoothly and stay on the ground. Same as
+## _apply_movement, except the desired horizontal velocity is zero.
+func _halt(delta: float) -> void:
+	var horizontal := Vector3(_body.velocity.x, 0.0, _body.velocity.z)
+	horizontal = horizontal.move_toward(Vector3.ZERO, _acceleration * delta)
+	_body.velocity.x = horizontal.x
+	_body.velocity.z = horizontal.z
+	_apply_gravity(delta)
+	_body.move_and_slide()
+
+func _rotate_towards(direction: Vector3, delta: float) -> void:
+	if _turn_speed <= 0.0:
+		return
+	# Godot's forward is -Z, which is why the atan2 args look flipped. lerp_angle
+	# makes us turn the short way around and lets turn_speed control the feel.
+	var target_yaw := atan2(-direction.x, -direction.z)
+	_body.rotation.y = lerp_angle(_body.rotation.y, target_yaw, clampf(_turn_speed * delta, 0.0, 1.0))
+
+func _apply_gravity(delta: float) -> void:
+	# In the air, pull down using the host's gravity_scale. On the floor, clamp
+	# any leftover downward velocity so we do not accumulate it over time.
+	if not _body.is_on_floor():
+		_body.velocity.y -= GRAVITY * _gravity_scale * delta
+	elif _body.velocity.y < 0.0:
+		_body.velocity.y = 0.0
+
+## Entity exposes ai_locked; ConversationManager flips it while we are talking.
+## We read it through get() so EntityAI does not need to know the Entity class.
+func _is_locked() -> bool:
+	var locked: Variant = _body.get("ai_locked")
+	return locked == true
+
+## Distance-scaled fear from seeing something we are wired to fear. Setting the
+## maximum (instead of adding every scan) keeps close targets scary without
+## instantly maxing out the feeling.
+func _on_target_visible(target: Node3D) -> void:
+	if _profile == null or _feelings == null or _profile.feared_tags.is_empty():
+		return
+	var tags := _target_tags(target)
+	var feared := false
+	for feared_tag in _profile.feared_tags:
+		if tags.has(feared_tag):
+			feared = true
+			break
+	if not feared:
+		return
+	var distance := _body.global_position.distance_to(target.global_position)
+	var amount := _profile.fear_reaction_gain * clampf(
+		1.0 - distance / maxf(_profile.fear_reaction_range, 0.001),
+		0.0,
+		1.0
+	)
+	if amount <= _feelings.fear:
+		return
+	_feelings.fear = amount
+	_threat_position = target.global_position
+	_threat_time = now()
+	_has_threat = true
+
+func _target_tags(target: Node3D) -> Array[StringName]:
+	var tags: Array[StringName] = []
+	if target.has_method("get_perception_tags"):
+		for tag in target.call("get_perception_tags"):
+			tags.append(StringName(tag))
+	return tags
+
+## A reactive moment: if we newly spot someone, let the entity decide whether it
+## wants to bark about it.
+func _on_target_sighted(target: Node3D) -> void:
+	if target == null or _body == null or not is_instance_valid(_body):
+		return
+	var novelty_key := StringName("sight:%d" % target.get_instance_id())
+	var novelty := get_novelty(novelty_key)
+	# Creature-specific reaction bark, e.g. a rat squeaking at a human or food.
+	if _profile != null and not _profile.reactive_bark_id.is_empty() and _body.has_method("say_bark"):
+		if now() - _last_reactive_bark_time >= _profile.reactive_bark_cooldown:
+			var tags := _target_tags(target)
+			for active_tag in _profile.reactive_bark_tags:
+				if tags.has(active_tag) and novelty >= _profile.reactive_bark_novelty_threshold:
+					_body.call("say_bark", _profile.reactive_bark_id)
+					_last_reactive_bark_time = now()
+					break
+	# Items can be sighted now, but the "I see you" bark is for the player only.
+	# Also, do not keep announcing someone we have already gotten bored of.
+	if target.is_in_group("player") and _body.has_method("say_bark"):
+		if novelty >= _profile.novelty_threshold:
+			_body.call("say_bark", &"sees_you")

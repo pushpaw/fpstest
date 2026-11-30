@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://broavmjecpipt"]
+
+[ext_resource type="Script" uid="uid://0ua4oqh2xnpa" path="res://equipment/equipped_item_viewmodel.gd" id="1_qpitd"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jct6l"]
+albedo_color = Color(0.2, 0.8, 0.25, 1)
+roughness = 0.4
+
+[sub_resource type="BoxMesh" id="BoxMesh_qpitd"]
+size = Vector3(0.1, 0.1, 0.1)
+
+[node name="EquippedItem" type="Node3D" unique_id=266669094]
+script = ExtResource("1_qpitd")
+
+[node name="Visual" type="Node3D" parent="." unique_id=976082424]
+
+[node name="Placeholder" type="MeshInstance3D" parent="Visual" unique_id=1396680766]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0, -0.3)
+material_override = SubResource("StandardMaterial3D_jct6l")
+mesh = SubResource("BoxMesh_qpitd")

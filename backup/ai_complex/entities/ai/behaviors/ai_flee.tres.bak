@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="AIFleeBehavior" format=3]
+
+[ext_resource type="Script" path="res://entities/ai/ai_flee_behavior.gd" id="1_flee"]
+
+[resource]
+script = ExtResource("1_flee")
+id = &"flee"
+base_score = 0.0
+interrupt_hysteresis = true
+min_commit_duration = 4.0
+fear_threshold = 0.45
+flee_distance = 8.0
+score_scale = 10.0

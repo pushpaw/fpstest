@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://ci0weus6vob8r"]
+
+[ext_resource type="Texture2D" uid="uid://cceula67oave7" path="res://textures/grid_10cm_orange.png" id="1_gr0is"]
+
+[resource]
+albedo_texture = ExtResource("1_gr0is")
+uv1_triplanar = true
+uv1_world_triplanar = true
+texture_filter = 5

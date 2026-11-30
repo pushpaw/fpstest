@@ -1,0 +1,82 @@
+class_name AITemperament
+extends Resource
+## Stable behavioral tendencies for one AI archetype. Traits are normalized 0..1;
+## 0.5 is neutral. Individual systems decide how to turn a trait into a modifier.
+
+@export_group("Attention")
+## How interesting new stimuli are. High curiosity lowers the investigate gate.
+@export_range(0.0, 1.0, 0.01) var curiosity: float = 0.5
+## How quickly repeated exposure becomes boring.
+@export_range(0.0, 1.0, 0.01) var habituation: float = 0.5
+## How readily weak/distant stimuli are noticed.
+@export_range(0.0, 1.0, 0.01) var vigilance: float = 0.5
+## How strongly the AI sticks with a decision instead of switching.
+@export_range(0.0, 1.0, 0.01) var focus: float = 0.5
+## How long memories last (reserved for a later pass).
+@export_range(0.0, 1.0, 0.01) var memory_retention: float = 0.5
+
+@export_group("Threat")
+## How readily combat is initiated or escalated (reserved for combat).
+@export_range(0.0, 1.0, 0.01) var aggression: float = 0.5
+## Resistance to fleeing when hurt or outmatched (reserved for combat).
+@export_range(0.0, 1.0, 0.01) var bravery: float = 0.5
+## Avoidance of risky situations; related to, but not the inverse of, bravery.
+@export_range(0.0, 1.0, 0.01) var caution: float = 0.5
+## How strongly pain affects decisions and morale.
+@export_range(0.0, 1.0, 0.01) var pain_sensitivity: float = 0.5
+## How threatening ambiguous sights and sounds feel.
+@export_range(0.0, 1.0, 0.01) var threat_sensitivity: float = 0.5
+
+@export_group("Motivation")
+## How long goals are pursued before giving up.
+@export_range(0.0, 1.0, 0.01) var patience: float = 0.5
+## How strongly the AI re-engages after losing a target.
+@export_range(0.0, 1.0, 0.01) var persistence: float = 0.5
+## Willingness to approach, help, or talk to others.
+@export_range(0.0, 1.0, 0.01) var sociability: float = 0.5
+## Reaction to others entering its space or using its objects.
+@export_range(0.0, 1.0, 0.01) var territoriality: float = 0.5
+## Interest in items, loot, and rewards.
+@export_range(0.0, 1.0, 0.01) var greed: float = 0.5
+## Tendency to commit quickly instead of re-evaluating.
+@export_range(0.0, 1.0, 0.01) var impulsivity: float = 0.5
+
+func get_trait(trait_name: StringName) -> float:
+	match trait_name:
+		&"curiosity": return curiosity
+		&"habituation": return habituation
+		&"vigilance": return vigilance
+		&"focus": return focus
+		&"memory_retention": return memory_retention
+		&"aggression": return aggression
+		&"bravery": return bravery
+		&"caution": return caution
+		&"pain_sensitivity": return pain_sensitivity
+		&"threat_sensitivity": return threat_sensitivity
+		&"patience": return patience
+		&"persistence": return persistence
+		&"sociability": return sociability
+		&"territoriality": return territoriality
+		&"greed": return greed
+		&"impulsivity": return impulsivity
+	return 0.5
+
+func to_dict() -> Dictionary:
+	return {
+		"curiosity": curiosity,
+		"habituation": habituation,
+		"vigilance": vigilance,
+		"focus": focus,
+		"memory_retention": memory_retention,
+		"aggression": aggression,
+		"bravery": bravery,
+		"caution": caution,
+		"pain_sensitivity": pain_sensitivity,
+		"threat_sensitivity": threat_sensitivity,
+		"patience": patience,
+		"persistence": persistence,
+		"sociability": sociability,
+		"territoriality": territoriality,
+		"greed": greed,
+		"impulsivity": impulsivity,
+	}

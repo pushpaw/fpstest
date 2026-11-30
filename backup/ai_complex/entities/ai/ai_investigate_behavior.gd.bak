@@ -1,0 +1,100 @@
+class_name AIInvestigateBehavior
+extends AIBehavior
+## Chases the most interesting thing we remember, but only while it still feels
+## novel. Once we have investigated something, it becomes less interesting.
+
+func evaluate(brain) -> float:
+	var event := _select_event(brain)
+	if event.is_empty():
+		return 0.0
+	var profile: AIProfile = brain.get_profile()
+	var temperament: AITemperament = brain.get_temperament()
+	var feelings: AIFeelings = brain.get_feelings()
+	var age: float = brain.now() - float(event.get("time", 0.0))
+	var novelty: float = float(brain.get_novelty(StringName(event.get("novelty_key", &""))))
+	var curiosity := temperament.curiosity if temperament != null else 0.5
+	var caution := temperament.caution if temperament != null else 0.5
+	var fear := feelings.fear if feelings != null else 0.0
+	# Cautious AI let fear pull them away from investigating.
+	var fear_penalty := fear * lerpf(0.2, 0.8, caution)
+	# Novelty nudges the score a little beyond just passing the threshold.
+	return base_score + float(event.get("strength", 1.0)) + novelty + curiosity * 0.25 - fear_penalty - age * 0.05
+
+func enter(brain) -> void:
+	# Snapshot the selected event position as soon as we take over.
+	var state: Dictionary = brain.get_behavior_state(id)
+	var event := _select_event(brain)
+	if not event.is_empty():
+		state["target"] = event.get("position", brain.get_parent_position())
+	state["wait"] = 0.0
+	state["investigated"] = false
+	state["investigated_key"] = ""
+
+func tick(brain, delta: float) -> void:
+	var state: Dictionary = brain.get_behavior_state(id)
+	var event := _select_event(brain)
+	if event.is_empty():
+		brain.stop()
+		return
+	var target: Vector3 = event.get("position", brain.get_parent_position())
+	state["target"] = target
+	var novelty_key := String(event.get("novelty_key", &""))
+	# If a different stimulus became the best candidate, this is a fresh hunt.
+	if String(state.get("investigated_key", "")) != novelty_key:
+		state["investigated"] = false
+		state["investigated_key"] = novelty_key
+	if brain.is_at_position(target):
+		brain.stop()
+		# Reaching the source is what counts as investigated.
+		if not bool(state.get("investigated", false)):
+			brain.mark_stimulus_investigated(StringName(novelty_key))
+			state["investigated"] = true
+		# We keep this for the debug panel; it does not affect movement.
+		state["wait"] = float(state.get("wait", 0.0)) + delta
+	else:
+		brain.move_to(target)
+
+## Pick the best event rather than blindly taking the newest one. A boring box
+## in front of us should not hide interesting footsteps somewhere else.
+func _select_event(brain) -> Dictionary:
+	var profile: AIProfile = brain.get_profile()
+	if profile == null:
+		return {}
+	var threshold := _novelty_threshold(brain, profile)
+	var now: float = brain.now()
+	var best: Dictionary = {}
+	var best_score := -INF
+	for event in brain.get_perception_events():
+		var age: float = now - float(event.get("time", 0.0))
+		if age > profile.memory_ttl:
+			continue
+		if _is_ignored(event, profile):
+			continue
+		var key := StringName(event.get("novelty_key", &""))
+		var novelty: float = float(brain.get_novelty(key))
+		if novelty < threshold:
+			continue
+		var score := float(event.get("strength", 1.0)) + novelty - age * 0.05
+		if score > best_score:
+			best_score = score
+			best = event
+	return best
+
+## Some entities notice things they have no interest in chasing. Tag the stimulus
+## and let the profile decide what is not worth investigating.
+func _is_ignored(event: Dictionary, profile: AIProfile) -> bool:
+	var tags: Array = event.get("tags", [])
+	for blocked in profile.investigate_ignored_tags:
+		if tags.has(blocked):
+			return true
+	return false
+
+## Curious AI investigates more readily; scared AI needs a stronger novelty hit.
+func _novelty_threshold(brain, profile: AIProfile) -> float:
+	var temperament: AITemperament = brain.get_temperament()
+	var feelings: AIFeelings = brain.get_feelings()
+	var curiosity := temperament.curiosity if temperament != null else 0.5
+	var caution := temperament.caution if temperament != null else 0.5
+	var fear := feelings.fear if feelings != null else 0.0
+	var threshold := profile.novelty_threshold * lerpf(1.4, 0.6, curiosity)
+	return threshold * (1.0 + fear * lerpf(0.2, 0.8, caution))

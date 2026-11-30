@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="Inventory" format=3]
+
+[ext_resource type="Script" path="res://inventory/inventory.gd" id="1_inventory"]
+[ext_resource type="Resource" path="res://items/instances/brown_box.tres" id="2_box"]
+
+[resource]
+script = ExtResource("1_inventory")
+items = Array[ExtResource("2_box")]([ExtResource("2_box")])

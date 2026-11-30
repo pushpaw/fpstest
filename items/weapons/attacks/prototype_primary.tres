@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="WeaponAttack" format=3 uid="uid://boq2mafciohfu"]
+
+[ext_resource type="Script" uid="uid://gh4nik6m4ve8" path="res://items/weapons/weapon_attack.gd" id="1_attack"]
+[ext_resource type="Resource" path="res://sound/definitions/weapon_primary.tres" id="2_sound"]
+
+[resource]
+script = ExtResource("1_attack")
+id = &"primary"
+display_name = "Primary"
+cooldown = 0.15
+spread_degrees = 0.5
+sound = ExtResource("2_sound")

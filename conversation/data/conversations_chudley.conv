@@ -1,0 +1,74 @@
+# Chudley conversation tree
+# Sections: [conversation id] / [node id]
+# Keys: start, condition, speaker, next, action, and locale keys (en, ja, ...)
+# Choices: choice <id> -> <node|END>
+
+[conversation intro]
+start = greeting
+condition = not completed:intro
+
+[node greeting]
+speaker = npc
+en = Oh, a visitor. What do you want?
+ja = おや、訪問者だ。何の用だ？
+action = set_flag:met_chudley
+
+choice ask_name -> who
+en = Who are you?
+ja = お前は誰だ？
+
+choice ask_place -> place
+en = What is this place?
+ja = ここはどこだ？
+condition = not flag:asked_place
+action = set_flag:asked_place
+
+choice leave -> END
+en = Goodbye.
+ja = さようなら。
+
+[node who]
+speaker = npc
+en = Name's Chudley. I stand here. It's a living.
+ja = チャドリーだ。ここに立っている。生活のためにね。
+
+choice ask_box -> box
+en = Can I have a box?
+ja = 箱をもらえるか？
+condition = not flag:got_box
+action = set_flag:got_box
+
+[node place]
+speaker = npc
+en = The testing arena. Mind the boxes.
+ja = テスト用のアリーナだ。箱には気をつけろ。
+
+[node box]
+speaker = npc
+en = Fine. Take one. Don't eat it.
+ja = いいだろう。持っていけ。食べるなよ。
+action = give_item:brown_box
+
+[conversation after_intro]
+start = greeting
+condition = completed:intro; flag:met_chudley
+
+[node greeting]
+speaker = npc
+en = Back again? The boxes are still here.
+ja = また来たのか？箱はまだここにある。
+
+choice ask_place -> place
+en = What is this place?
+ja = ここはどこだ？
+condition = not flag:asked_place
+action = set_flag:asked_place
+
+choice leave -> END
+en = Goodbye.
+ja = さようなら。
+
+[node place]
+speaker = npc
+en = Still the testing arena. Still boxes.
+ja = 相変わらずテスト用のアリーナだ。箱もそのままだ。

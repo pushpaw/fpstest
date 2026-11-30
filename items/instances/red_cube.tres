@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="ItemInstance" format=3 uid="uid://ftd4tf66ov5e"]
+
+[ext_resource type="Resource" uid="uid://diigdg6a5f1c3" path="res://items/definitions/red_cube.tres" id="1_o776f"]
+[ext_resource type="Script" uid="uid://dn5066m2jhbxf" path="res://items/item_instance.gd" id="2_x7xdb"]
+
+[resource]
+script = ExtResource("2_x7xdb")
+definition = ExtResource("1_o776f")

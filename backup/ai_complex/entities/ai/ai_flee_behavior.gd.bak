@@ -1,0 +1,43 @@
+class_name AIFleeBehavior
+extends AIBehavior
+## Fear-driven retreat. This is the first behavior that reads feelings directly:
+## high fear, low bravery, and low morale make running away much more attractive.
+
+@export_range(0.0, 1.0, 0.01) var fear_threshold: float = 0.45
+@export_range(1.0, 50.0, 0.1) var flee_distance: float = 8.0
+@export_range(0.0, 30.0, 0.1) var score_scale: float = 10.0
+
+func evaluate(brain) -> float:
+	var feelings: AIFeelings = brain.get_feelings()
+	var temperament: AITemperament = brain.get_temperament()
+	if feelings == null or temperament == null:
+		return 0.0
+	if feelings.fear < fear_threshold or not brain.has_threat():
+		return 0.0
+	var pressure := (feelings.fear - fear_threshold) * (1.2 - temperament.bravery) * (1.2 - feelings.morale)
+	return base_score + maxf(pressure, 0.0) * score_scale
+
+func enter(brain) -> void:
+	var state: Dictionary = brain.get_behavior_state(id)
+	state["target"] = _pick_flee_target(brain)
+
+func tick(brain, _delta: float) -> void:
+	if not brain.has_threat():
+		brain.stop()
+		return
+	var target := _pick_flee_target(brain)
+	brain.get_behavior_state(id)["target"] = target
+	if brain.is_at_position(target):
+		brain.stop()
+	else:
+		brain.move_to(target)
+
+func _pick_flee_target(brain) -> Vector3:
+	var current: Vector3 = brain.get_parent_position()
+	var threat: Vector3 = brain.get_threat_position()
+	var away := current - threat
+	away.y = 0.0
+	# If we are standing on top of the threat, pick an arbitrary direction.
+	if away.length_squared() < 0.001:
+		away = Vector3.RIGHT
+	return current + away.normalized() * flee_distance

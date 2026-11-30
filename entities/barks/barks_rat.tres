@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BarkSet" format=3 uid="uid://cmneh763pnns5"]
+
+[ext_resource type="Script" uid="uid://bs5y575gr40eb" path="res://entities/bark_set.gd" id="1_set"]
+[ext_resource type="Script" uid="uid://c17ox64ntvlvu" path="res://entities/bark_line.gd" id="2_barkline"]
+
+[sub_resource type="Resource" id="BarkLine_squeak"]
+script = ExtResource("2_barkline")
+id = &"squeak"
+translations = {
+"en": "*squeak*",
+"ja": "*squeak*"
+}
+
+[resource]
+script = ExtResource("1_set")
+barks = Array[ExtResource("2_barkline")]([SubResource("BarkLine_squeak")])

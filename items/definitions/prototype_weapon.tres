@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponDefinition" format=3 uid="uid://lx1vs562xc47"]
+
+[ext_resource type="Script" uid="uid://cqfk0l1aw3ml" path="res://items/weapons/weapon_definition.gd" id="1_weapon"]
+[ext_resource type="Resource" path="res://items/definitions/test_ammo.tres" id="2_ammo"]
+[ext_resource type="Resource" uid="uid://boq2mafciohfu" path="res://items/weapons/attacks/prototype_primary.tres" id="3_primary"]
+[ext_resource type="Resource" uid="uid://4rjrcw732543" path="res://items/weapons/attacks/prototype_secondary.tres" id="4_secondary"]
+[ext_resource type="Resource" uid="uid://b6xhoeh8n2pwa" path="res://items/weapons/attacks/prototype_melee.tres" id="5_melee"]
+[ext_resource type="PackedScene" path="res://items/weapons/prototype_weapon_viewmodel.tscn" id="6_viewmodel"]
+
+[resource]
+script = ExtResource("1_weapon")
+ammo_item = ExtResource("2_ammo")
+primary_attack = ExtResource("3_primary")
+secondary_attack = ExtResource("4_secondary")
+melee_attack = ExtResource("5_melee")
+id = &"prototype_weapon"
+display_name = "Prototype Weapon"
+description = "A test weapon with a magazine, secondary fire, and melee."
+tags = Array[StringName]([&"weapon", &"prototype"])
+color = Color(0.25, 0.45, 0.65, 1)
+viewmodel_scene = ExtResource("6_viewmodel")

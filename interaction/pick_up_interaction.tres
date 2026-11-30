@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="PickUpInteraction" format=3 uid="uid://b2hlfa730540y"]
+
+[ext_resource type="Script" uid="uid://b2cdr2d12f4fb" path="res://interaction/pick_up_interaction.gd" id="1_pickup"]
+
+[resource]
+script = ExtResource("1_pickup")
+display_name = "Pick Up"
+display_name_key = &"interaction.pick_up"
+interaction_id = &"pick_up"

@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="BarkSet" format=3 uid="uid://bjyt8u88co3mj"]
+
+[ext_resource type="Script" uid="uid://bs5y575gr40eb" path="res://entities/bark_set.gd" id="1_set"]
+[ext_resource type="Script" uid="uid://c17ox64ntvlvu" path="res://entities/bark_line.gd" id="2_barkline"]
+
+[sub_resource type="Resource" id="BarkLine_sees"]
+script = ExtResource("2_barkline")
+id = &"sees_you"
+translations = {
+"en": "Chudley sees you.",
+"ja": "チャドリーはお前を見ている。"
+}
+chance_modifier = 2.0
+
+[sub_resource type="Resource" id="BarkLine_health"]
+script = ExtResource("2_barkline")
+id = &"health"
+translations = {
+"en": "I am not standing here for my health.",
+"ja": "健康のためにここに立っているわけじゃない。"
+}
+chance_modifier = 0.75
+
+[sub_resource type="Resource" id="BarkLine_sun"]
+script = ExtResource("2_barkline")
+id = &"sun"
+translations = {
+"en": "The sun keeps moving. I do not trust it.",
+"ja": "太陽が動き続けている。信用ならない。"
+}
+chance_modifier = 1.5
+
+[sub_resource type="Resource" id="BarkLine_box"]
+script = ExtResource("2_barkline")
+id = &"box"
+translations = {
+"en": "If you find a box, it is probably mine.",
+"ja": "箱を見つけたら、たぶん俺のだ。"
+}
+
+[sub_resource type="Resource" id="BarkLine_questions"]
+script = ExtResource("2_barkline")
+id = &"questions"
+translations = {
+"en": "You look like you have questions.",
+"ja": "質問がありそうな顔だな。"
+}
+chance_modifier = 0.5
+
+[resource]
+script = ExtResource("1_set")
+barks = Array[ExtResource("2_barkline")]([SubResource("BarkLine_sees"), SubResource("BarkLine_health"), SubResource("BarkLine_sun"), SubResource("BarkLine_box"), SubResource("BarkLine_questions")])

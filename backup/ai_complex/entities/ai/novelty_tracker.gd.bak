@@ -1,0 +1,56 @@
+class_name NoveltyTracker
+extends RefCounted
+## Per-AI boredom tracker. Each stimulus key gets a novelty value from 0 to 1.
+## Exposure and investigating push it down; time slowly brings it back up.
+
+var repeat_penalty: float = 0.25
+var investigate_penalty: float = 0.5
+var recovery_rate: float = 0.015
+
+var _entries: Dictionary = {}
+
+func setup(p_repeat_penalty: float, p_investigate_penalty: float, p_recovery_rate: float) -> void:
+	repeat_penalty = maxf(p_repeat_penalty, 0.0)
+	investigate_penalty = maxf(p_investigate_penalty, 0.0)
+	recovery_rate = maxf(p_recovery_rate, 0.0)
+
+## Current novelty with recovery applied. A brand-new key starts fully novel.
+func peek(key: String, now: float) -> float:
+	if key.is_empty():
+		return 1.0
+	var entry: Dictionary = _entries.get(key, {})
+	if entry.is_empty():
+		return 1.0
+	var value := float(entry.get("value", 1.0))
+	var last_time := float(entry.get("time", now))
+	value = minf(1.0, value + recovery_rate * maxf(now - last_time, 0.0))
+	entry["value"] = value
+	entry["time"] = now
+	_entries[key] = entry
+	return value
+
+## Record an exposure. `drop_scale` lets callers make distant/weak stimuli less
+## boring than close/strong ones. Returns the novelty after the drop.
+func record_exposure(key: String, now: float, drop_scale: float = 1.0) -> float:
+	if key.is_empty():
+		return 1.0
+	var current := peek(key, now)
+	var entry: Dictionary = _entries.get(key, {})
+	var scaled := clampf(drop_scale, 0.0, 1.0)
+	entry["value"] = maxf(0.0, current - repeat_penalty * scaled)
+	entry["time"] = now
+	_entries[key] = entry
+	return float(entry["value"])
+
+## Investigating is a stronger boredom hit than just noticing something again.
+func record_investigated(key: String, now: float) -> void:
+	if key.is_empty():
+		return
+	var current := peek(key, now)
+	var entry: Dictionary = _entries.get(key, {})
+	entry["value"] = maxf(0.0, current - investigate_penalty)
+	entry["time"] = now
+	_entries[key] = entry
+
+func clear() -> void:
+	_entries.clear()

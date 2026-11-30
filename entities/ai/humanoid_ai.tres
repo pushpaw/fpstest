@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="AIProfile" format=3 uid="uid://dxldvignucc38"]
+
+[ext_resource type="Script" uid="uid://b2a6nurls1ows" path="res://entities/ai/ai_profile.gd" id="1_profile"]
+[ext_resource type="Script" uid="uid://bwq0tqlepauwy" path="res://entities/ai/ai_behavior.gd" id="2_behavior"]
+[ext_resource type="Resource" path="res://entities/ai/behaviors/ai_idle.tres" id="3_idle"]
+[ext_resource type="Resource" path="res://entities/ai/behaviors/ai_wander.tres" id="4_wander"]
+[ext_resource type="Resource" path="res://entities/ai/behaviors/ai_flee.tres" id="5_082bj"]
+[ext_resource type="Resource" path="res://entities/ai/behaviors/ai_investigate.tres" id="5_investigate"]
+[ext_resource type="Resource" path="res://entities/ai/behaviors/ai_look_around.tres" id="6_look"]
+
+[resource]
+script = ExtResource("1_profile")
+sight_range = 30.0
+sight_angle_degrees = 75.0
+vision_range_factor = 300.0
+feared_tags = Array[StringName]([])
+investigate_ignored_tags = Array[StringName]([&"rat"])
+behaviors = Array[ExtResource("2_behavior")]([ExtResource("3_idle"), ExtResource("4_wander"), ExtResource("5_investigate"), ExtResource("6_look"), ExtResource("5_082bj")])

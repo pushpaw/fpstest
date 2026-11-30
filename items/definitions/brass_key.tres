@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3]
+
+[ext_resource type="Script" path="res://items/item_definition.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"brass_key"
+display_name = "Brass Key"
+description = "A small brass key."
+tags = Array[StringName]([&"key"])
+key_id = &"brass"
+color = Color(0.75, 0.6, 0.25, 1)
+world_size = 0.05

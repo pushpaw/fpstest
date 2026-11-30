@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_knob"]
+size = Vector3(0.06, 0.06, 0.08)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_knob"]
+albedo_color = Color(0.72, 0.58, 0.28, 1)
+metallic = 0.7
+roughness = 0.3
+
+[node name="Doorknob" type="Node3D"]
+
+[node name="Placeholder" type="MeshInstance3D" parent="."]
+material_override = SubResource("StandardMaterial3D_knob")
+mesh = SubResource("BoxMesh_knob")

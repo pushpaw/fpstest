@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3]
+
+[ext_resource type="Script" path="res://sound/sound_definition.gd" id="1_sound"]
+
+[resource]
+script = ExtResource("1_sound")
+id = &"bark"
+base_loudness_db = 65.0
+max_distance = 20.0
+unit_size = 5.0
+occlusion_db = 6.0
+caption_category = &"speech"
+caption_priority = 4
+tags = Array[StringName]([&"speech", &"bark", &"voice"])

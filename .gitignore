@@ -1,0 +1,19 @@
+# Godot 4 generated/imported state
+.godot/
+/android/
+.import/
+
+# Export output
+*.pck
+*.exe
+*.x86_64
+*.zip
+export/
+build/
+
+# Local editor/OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp

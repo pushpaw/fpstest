@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="BarkVisualDefinition" format=3 uid="uid://culg1rfej5sfc"]
+
+[ext_resource type="Script" uid="uid://b256sa3xiee0k" path="res://bark/bark_visual_definition.gd" id="1_visual"]
+[ext_resource type="SystemFont" path="res://localization/ui_font.tres" id="2_font"]
+
+[resource]
+script = ExtResource("1_visual")
+font = ExtResource("2_font")

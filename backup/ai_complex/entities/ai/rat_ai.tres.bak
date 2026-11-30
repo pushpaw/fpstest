@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="AIProfile" format=3 uid="uid://dbv1yys5ybcg6"]
+
+[ext_resource type="Script" uid="uid://b2a6nurls1ows" path="res://entities/ai/ai_profile.gd" id="1_profile"]
+[ext_resource type="Script" uid="uid://bwq0tqlepauwy" path="res://entities/ai/ai_behavior.gd" id="2_behavior"]
+[ext_resource type="Resource" path="res://entities/ai/behaviors/ai_idle.tres" id="3_idle"]
+[ext_resource type="Resource" path="res://entities/ai/behaviors/ai_wander.tres" id="4_wander"]
+[ext_resource type="Resource" path="res://entities/ai/behaviors/ai_investigate.tres" id="5_investigate"]
+[ext_resource type="Resource" path="res://entities/ai/behaviors/ai_flee.tres" id="6_flee"]
+[ext_resource type="Resource" path="res://entities/ai/temperaments/rat.tres" id="7_temp"]
+
+[resource]
+script = ExtResource("1_profile")
+sight_range = 4.0
+sight_angle_degrees = 150.0
+hearing_range = 12.0
+vision_range_factor = 2.5
+feared_tags = Array[StringName]([&"humanoid"])
+fear_reaction_range = 4.0
+fear_reaction_gain = 1.0
+investigate_ignored_tags = Array[StringName]([&"humanoid"])
+reactive_bark_id = "squeak"
+reactive_bark_tags = Array[StringName]([&"humanoid", &"food", &"rat"])
+hearing_threshold_db = 8.0
+sight_refresh_interval = 0.5
+memory_ttl = 5.0
+memory_capacity = 64
+novelty_threshold = 0.4
+novelty_repeat_penalty = 0.3
+novelty_recovery_rate = 0.02
+temperament = ExtResource("7_temp")
+decision_interval = 0.2
+switch_margin = 0.4
+behaviors = Array[ExtResource("2_behavior")]([ExtResource("3_idle"), ExtResource("4_wander"), ExtResource("5_investigate"), ExtResource("6_flee")])
+wander_radius = 2.0
+arrive_distance = 0.3

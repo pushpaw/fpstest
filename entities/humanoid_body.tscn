@@ -1,0 +1,161 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://entities/damage_region.gd" id="1_region"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
+albedo_color = Color(0.5, 0.68, 0.45, 1)
+roughness = 0.55
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_head"]
+top_radius = 0.14
+bottom_radius = 0.14
+height = 0.28
+radial_segments = 12
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_torso"]
+top_radius = 0.24
+bottom_radius = 0.24
+height = 0.65
+radial_segments = 12
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_arm"]
+top_radius = 0.07
+bottom_radius = 0.07
+height = 0.65
+radial_segments = 10
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_leg"]
+top_radius = 0.105
+bottom_radius = 0.105
+height = 0.75
+radial_segments = 10
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_head"]
+height = 0.28
+radius = 0.14
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_torso"]
+height = 0.65
+radius = 0.24
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_arm"]
+height = 0.65
+radius = 0.07
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_leg"]
+height = 0.75
+radius = 0.105
+
+[node name="HumanoidBody" type="Node3D"]
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Torso" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.075, 0)
+material_override = SubResource("StandardMaterial3D_body")
+mesh = SubResource("CylinderMesh_torso")
+
+[node name="ArmLeft" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.33, 0.95, 0)
+material_override = SubResource("StandardMaterial3D_body")
+mesh = SubResource("CylinderMesh_arm")
+
+[node name="ArmRight" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 0.95, 0)
+material_override = SubResource("StandardMaterial3D_body")
+mesh = SubResource("CylinderMesh_arm")
+
+[node name="LegLeft" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.13, 0.375, 0)
+material_override = SubResource("StandardMaterial3D_body")
+mesh = SubResource("CylinderMesh_leg")
+
+[node name="LegRight" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, 0.375, 0)
+material_override = SubResource("StandardMaterial3D_body")
+mesh = SubResource("CylinderMesh_leg")
+
+[node name="HeadPivot" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+
+[node name="Head" type="MeshInstance3D" parent="Visual/HeadPivot"]
+material_override = SubResource("StandardMaterial3D_body")
+mesh = SubResource("CylinderMesh_head")
+
+[node name="NpcCamera" type="Camera3D" parent="Visual/HeadPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.06)
+current = false
+fov = 75.0
+
+[node name="HeadHitbox" type="Area3D" parent="Visual/HeadPivot"]
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("1_region")
+region_id = &"head"
+damage_multiplier = 4.0
+
+[node name="Collision" type="CollisionShape3D" parent="Visual/HeadPivot/HeadHitbox"]
+shape = SubResource("CylinderShape3D_head")
+
+[node name="Hitboxes" type="Node3D" parent="."]
+
+[node name="Torso" type="Area3D" parent="Hitboxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.075, 0)
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("1_region")
+region_id = &"torso"
+damage_multiplier = 1.0
+
+[node name="Collision" type="CollisionShape3D" parent="Hitboxes/Torso"]
+shape = SubResource("CylinderShape3D_torso")
+
+[node name="ArmLeft" type="Area3D" parent="Hitboxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.33, 0.95, 0)
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("1_region")
+region_id = &"arm_left"
+damage_multiplier = 1.0
+
+[node name="Collision" type="CollisionShape3D" parent="Hitboxes/ArmLeft"]
+shape = SubResource("CylinderShape3D_arm")
+
+[node name="ArmRight" type="Area3D" parent="Hitboxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 0.95, 0)
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("1_region")
+region_id = &"arm_right"
+damage_multiplier = 1.0
+
+[node name="Collision" type="CollisionShape3D" parent="Hitboxes/ArmRight"]
+shape = SubResource("CylinderShape3D_arm")
+
+[node name="LegLeft" type="Area3D" parent="Hitboxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.13, 0.375, 0)
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("1_region")
+region_id = &"leg_left"
+damage_multiplier = 0.75
+
+[node name="Collision" type="CollisionShape3D" parent="Hitboxes/LegLeft"]
+shape = SubResource("CylinderShape3D_leg")
+
+[node name="LegRight" type="Area3D" parent="Hitboxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, 0.375, 0)
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("1_region")
+region_id = &"leg_right"
+damage_multiplier = 0.75
+
+[node name="Collision" type="CollisionShape3D" parent="Hitboxes/LegRight"]
+shape = SubResource("CylinderShape3D_leg")

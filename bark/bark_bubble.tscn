@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://dtt703xuv4c2b" path="res://bark/bark_bubble.gd" id="1_bubble"]
+
+[node name="BarkBubble" type="Node3D"]
+script = ExtResource("1_bubble")
+
+[node name="Label" type="Label3D" parent="."]
+pixel_size = 0.003
+billboard = 1
+font_size = 56
+outline_size = 10
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0, 0, 0, 1)
+text = "Bark"

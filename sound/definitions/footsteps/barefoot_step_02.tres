@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3]
+
+[ext_resource type="Script" path="res://sound/sound_definition.gd" id="1_sound"]
+
+[resource]
+script = ExtResource("1_sound")
+id = &"footstep_humanoid_barefoot_02"
+base_loudness_db = 50.0
+max_distance = 18.0
+unit_size = 3.5
+occlusion_db = 6.0
+priority = -10
+caption_key = &"sound.footstep.barefoot"
+caption_category = &"footsteps"
+caption_text = "Bare footstep."
+caption_priority = 1
+tags = Array[StringName]([&"footsteps", &"humanoid", &"barefoot"])

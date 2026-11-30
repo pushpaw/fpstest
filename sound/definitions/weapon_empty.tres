@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3]
+
+[ext_resource type="Script" path="res://sound/sound_definition.gd" id="1_sound"]
+
+[resource]
+script = ExtResource("1_sound")
+id = &"weapon_empty"
+base_loudness_db = 42.0
+max_distance = 8.0
+unit_size = 2.0
+occlusion_db = 4.0
+caption_key = &"sound.weapon.empty.caption"
+caption_text = "The weapon is empty."
+caption_category = &"weapon"
+caption_priority = 1
+tags = Array[StringName]([&"weapon", &"empty"])

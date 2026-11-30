@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponAttack" format=3 uid="uid://4rjrcw732543"]
+
+[ext_resource type="Script" uid="uid://gh4nik6m4ve8" path="res://items/weapons/weapon_attack.gd" id="1_attack"]
+[ext_resource type="Resource" path="res://sound/definitions/weapon_secondary.tres" id="2_sound"]
+
+[resource]
+script = ExtResource("1_attack")
+id = &"secondary"
+display_name = "Secondary"
+cooldown = 0.6
+ammo_cost = 2
+max_range = 60.0
+spread_degrees = 5.0
+pellets = 2
+sound = ExtResource("2_sound")
+viewmodel_animation = &"fire_secondary"

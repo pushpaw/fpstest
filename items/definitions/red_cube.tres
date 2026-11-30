@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://diigdg6a5f1c3"]
+
+[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_l2tmo"]
+
+[resource]
+script = ExtResource("1_l2tmo")
+id = &"red_cube"
+display_name = "AI Debug Tool"
+display_name_key = "item.red_cube.name"
+description = "Left-click an AI under the crosshair to inspect it. Right-click to clear."
+description_key = "item.red_cube.description"
+tags = Array[StringName]([&"ai_debug_tool", &"debug"])
+color = Color(0.85, 0.15, 0.15, 1)

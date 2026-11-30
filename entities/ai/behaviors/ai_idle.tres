@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="AIIdleBehavior" format=3]
+
+[ext_resource type="Script" path="res://entities/ai/ai_idle_behavior.gd" id="1_idle"]
+
+[resource]
+script = ExtResource("1_idle")
+id = &"idle"
+base_score = 0.1

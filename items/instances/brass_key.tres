@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="ItemInstance" format=3]
+
+[ext_resource type="Resource" path="res://items/definitions/brass_key.tres" id="1_key"]
+[ext_resource type="Script" path="res://items/item_instance.gd" id="2_instance"]
+
+[resource]
+script = ExtResource("2_instance")
+definition = ExtResource("1_key")

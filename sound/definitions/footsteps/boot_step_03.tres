@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3 uid="uid://dbvxnohkmdkkp"]
+
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="1_sound"]
+
+[resource]
+script = ExtResource("1_sound")
+id = &"footstep_humanoid_boots_03"
+max_distance = 20.0
+unit_size = 4.0
+priority = -10
+caption_key = &"sound.footstep.boots"
+caption_text = "Footstep."
+caption_category = &"footsteps"
+caption_priority = 1
+tags = Array[StringName]([&"footsteps", &"humanoid", &"shoes"])

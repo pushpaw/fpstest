@@ -1,0 +1,53 @@
+class_name AIFeelings
+extends RefCounted
+## Transient emotional/body state. These values are meant to be written by future
+## combat, needs, and perception systems; for now we just decay/recover them.
+
+const MORALE_BASELINE := 0.5
+const FEAR_DECAY := 0.08
+const ANGER_DECAY := 0.05
+const PAIN_DECAY := 0.03
+const MORALE_RECOVERY := 0.02
+
+var fear: float = 0.0
+var anger: float = 0.0
+var morale: float = MORALE_BASELINE
+var pain: float = 0.0
+var fatigue: float = 0.0
+var hunger: float = 0.0
+
+func add_fear(amount: float) -> void:
+	fear = clampf(fear + amount, 0.0, 1.0)
+
+func add_anger(amount: float) -> void:
+	anger = clampf(anger + amount, 0.0, 1.0)
+
+func add_pain(amount: float) -> void:
+	pain = clampf(pain + amount, 0.0, 1.0)
+
+func add_morale(amount: float) -> void:
+	morale = clampf(morale + amount, 0.0, 1.0)
+
+func add_fatigue(amount: float) -> void:
+	fatigue = clampf(fatigue + amount, 0.0, 1.0)
+
+func add_hunger(amount: float) -> void:
+	hunger = clampf(hunger + amount, 0.0, 1.0)
+
+func tick(delta: float) -> void:
+	# Emotional spikes fade over time. Fatigue and hunger are left alone until we
+	# have actual needs systems driving them.
+	fear = maxf(fear - FEAR_DECAY * delta, 0.0)
+	anger = maxf(anger - ANGER_DECAY * delta, 0.0)
+	pain = maxf(pain - PAIN_DECAY * delta, 0.0)
+	morale = move_toward(morale, MORALE_BASELINE, MORALE_RECOVERY * delta)
+
+func to_dict() -> Dictionary:
+	return {
+		"fear": fear,
+		"anger": anger,
+		"morale": morale,
+		"pain": pain,
+		"fatigue": fatigue,
+		"hunger": hunger,
+	}

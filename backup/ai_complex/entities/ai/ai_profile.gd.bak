@@ -1,0 +1,78 @@
+class_name AIProfile
+extends Resource
+## Shared tuning values for one AI archetype. The brain node (EntityAI) owns all
+## the runtime state; this resource is just the knobs we want to tweak.
+
+@export_group("Perception")
+## How far we can see, in metres.
+@export var sight_range: float = 9.0
+## How wide our horizontal vision cone is.
+@export var sight_angle_degrees: float = 120.0
+## How far sound can reach us.
+@export var hearing_range: float = 14.0
+## Sight distance per meter of target height. Small targets become visible much
+## closer than large ones; sight_range is still the hard cap.
+@export_range(0.0, 1000.0, 0.1) var vision_range_factor: float = 100.0
+## Tags that trigger a fear reaction when seen, e.g. "rat" or "humanoid".
+@export var feared_tags: Array[StringName] = []
+## Distance at which a feared target produces no fear at all.
+@export_range(0.1, 100.0, 0.1) var fear_reaction_range: float = 20.0
+## Maximum fear added by a feared target at point-blank range.
+@export_range(0.0, 1.0, 0.01) var fear_reaction_gain: float = 0.65
+## Stimuli with these tags are noticed but not worth investigating.
+@export var investigate_ignored_tags: Array[StringName] = []
+
+@export_group("Vocalization")
+## Bark line id for reactive vocalizations, e.g. a rat's "squeak".
+@export var reactive_bark_id: StringName = &""
+## Sighted tags that can trigger the reactive bark, e.g. humanoid, food, rat.
+@export var reactive_bark_tags: Array[StringName] = []
+## Only bark if the sighted thing is at least this novel.
+@export_range(0.0, 1.0, 0.01) var reactive_bark_novelty_threshold: float = 0.35
+## Minimum seconds between reactive barks, so two visible targets do not double-fire.
+@export_range(0.0, 10.0, 0.1) var reactive_bark_cooldown: float = 1.5
+## Extra loudness above ambient noise needed before we notice a sound.
+@export_range(0.0, 120.0, 0.1) var hearing_threshold_db: float = 10.0
+## Whether walls can muffle/block sound for us.
+@export var hearing_occlusion: bool = true
+## If this is on, sight also raycasts so walls can actually block us.
+@export var require_line_of_sight: bool = true
+## How often we scan for targets.
+@export var perception_interval: float = 0.2
+## How often we refresh the memory entry for someone we keep seeing.
+@export var sight_refresh_interval: float = 0.75
+
+@export_group("Memory")
+## Memories older than this fall off.
+@export var memory_ttl: float = 8.0
+## We never keep more than this many events; oldest ones go first.
+@export_range(1, 2048, 1) var memory_capacity: int = 128
+
+@export_group("Novelty")
+## Investigate needs at least this much novelty to be worth considering.
+@export_range(0.0, 1.0, 0.01) var novelty_threshold: float = 0.35
+## How much repeated exposure lowers novelty at full strength.
+@export_range(0.0, 1.0, 0.01) var novelty_repeat_penalty: float = 0.25
+## Extra boredom after actually investigating a stimulus.
+@export_range(0.0, 1.0, 0.01) var novelty_investigate_penalty: float = 0.5
+## Novelty recovered per second while nothing refreshes it.
+@export_range(0.0, 1.0, 0.001) var novelty_recovery_rate: float = 0.015
+
+@export_group("Temperament")
+## Stable traits for this archetype. Empty means neutral defaults.
+@export var temperament: AITemperament
+
+@export_group("Priorities")
+## How often we re-score our behaviors.
+@export var decision_interval: float = 0.25
+## Hysteresis: stick with the current behavior unless a challenger wins by this much.
+@export var switch_margin: float = 0.5
+## Behavior resources are shared, so they stay stateless. EntityAI keeps the
+## per-agent runtime state for us.
+@export var behaviors: Array[AIBehavior] = []
+
+@export_group("Movement")
+## We pick random wander targets inside this radius around spawn.
+@export var wander_radius: float = 3.0
+## How close (horizontally) counts as "arrived" at a target.
+@export var arrive_distance: float = 0.8

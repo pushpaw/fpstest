@@ -1,0 +1,60 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://items/weapons/effects/impact_effect.gd" id="1_impact"]
+
+[sub_resource type="SphereMesh" id="SphereMesh_flash"]
+radius = 0.035
+height = 0.07
+radial_segments = 8
+rings = 4
+
+[sub_resource type="BoxMesh" id="BoxMesh_spark"]
+size = Vector3(0.012, 0.012, 0.06)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_flash"]
+shading_mode = 0
+albedo_color = Color(1, 0.72, 0.3, 1)
+emission_enabled = true
+emission = Color(1, 0.42, 0.1, 1)
+emission_energy_multiplier = 4.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spark"]
+shading_mode = 0
+albedo_color = Color(1, 0.55, 0.18, 1)
+emission_enabled = true
+emission = Color(1, 0.3, 0.05, 1)
+emission_energy_multiplier = 2.0
+
+[node name="ImpactEffect" type="Node3D"]
+script = ExtResource("1_impact")
+
+[node name="Flash" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+material_override = SubResource("StandardMaterial3D_flash")
+mesh = SubResource("SphereMesh_flash")
+
+[node name="Sparks" type="Node3D" parent="."]
+
+[node name="Spark1" type="MeshInstance3D" parent="Sparks"]
+cast_shadow = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+material_override = SubResource("StandardMaterial3D_spark")
+mesh = SubResource("BoxMesh_spark")
+
+[node name="Spark2" type="MeshInstance3D" parent="Sparks"]
+cast_shadow = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+material_override = SubResource("StandardMaterial3D_spark")
+mesh = SubResource("BoxMesh_spark")
+
+[node name="Spark3" type="MeshInstance3D" parent="Sparks"]
+cast_shadow = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+material_override = SubResource("StandardMaterial3D_spark")
+mesh = SubResource("BoxMesh_spark")
+
+[node name="Spark4" type="MeshInstance3D" parent="Sparks"]
+cast_shadow = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+material_override = SubResource("StandardMaterial3D_spark")
+mesh = SubResource("BoxMesh_spark")

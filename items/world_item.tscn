@@ -1,0 +1,37 @@
+[gd_scene format=3 uid="uid://des16gci44c7y"]
+
+[ext_resource type="Script" uid="uid://6271dmsdbkiq" path="res://items/world_item.gd" id="1_81yck"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_y8qy7"]
+albedo_color = Color(0.55, 0.8, 1, 1)
+roughness = 0.4
+
+[sub_resource type="BoxMesh" id="BoxMesh_s50f7"]
+size = Vector3(0.1, 0.1, 0.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wx1vr"]
+size = Vector3(0.1, 0.1, 0.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_81yck"]
+size = Vector3(0.1, 0.1, 0.1)
+
+[node name="WorldItem" type="Area3D" unique_id=1342490670]
+collision_layer = 2
+collision_mask = 0
+script = ExtResource("1_81yck")
+
+[node name="Visual" type="Node3D" parent="." unique_id=342244502]
+
+[node name="Placeholder" type="MeshInstance3D" parent="Visual" unique_id=2035552438]
+material_override = SubResource("StandardMaterial3D_y8qy7")
+mesh = SubResource("BoxMesh_s50f7")
+
+[node name="Collision" type="CollisionShape3D" parent="." unique_id=1849901662]
+shape = SubResource("BoxShape3D_wx1vr")
+
+[node name="PlayerCollision" type="StaticBody3D" parent="." unique_id=1714146934]
+collision_layer = 0
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="PlayerCollision" unique_id=204117239]
+shape = SubResource("BoxShape3D_81yck")

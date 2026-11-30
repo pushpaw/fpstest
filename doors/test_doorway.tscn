@@ -1,0 +1,49 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://doors/door.tscn" id="1_door"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+size = Vector3(0.1, 2.032, 0.15)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_post"]
+size = Vector3(0.1, 2.032, 0.15)
+
+[sub_resource type="BoxMesh" id="BoxMesh_header"]
+size = Vector3(1.1144, 0.1, 0.15)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_header"]
+size = Vector3(1.1144, 0.1, 0.15)
+
+[node name="TestDoorway" type="Node3D"]
+
+[node name="LeftPost" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5072, 1.016, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="LeftPost"]
+mesh = SubResource("BoxMesh_post")
+
+[node name="Collision" type="CollisionShape3D" parent="LeftPost"]
+shape = SubResource("BoxShape3D_post")
+
+[node name="RightPost" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5072, 1.016, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="RightPost"]
+mesh = SubResource("BoxMesh_post")
+
+[node name="Collision" type="CollisionShape3D" parent="RightPost"]
+shape = SubResource("BoxShape3D_post")
+
+[node name="Header" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.082, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Header"]
+mesh = SubResource("BoxMesh_header")
+
+[node name="Collision" type="CollisionShape3D" parent="Header"]
+shape = SubResource("BoxShape3D_header")
+
+[node name="Door" parent="." instance=ExtResource("1_door")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4572, 0, 0)
+key_id = &"brass"
+starts_locked = true
