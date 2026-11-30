@@ -18,9 +18,19 @@ extends Resource
 @export var viewmodel_scene: PackedScene
 
 @export_group("World")
-## Physical size used by WorldItem for its mesh, collision, and drop shapes.
+## Full world representation: visible meshes plus a CollisionShape3D named
+## "Hitbox" that WorldItem uses for its physics. This is the intended way for
+## every item to define how it looks and collides in the world.
+@export var world_scene: PackedScene
+## Fallback cube size, used only when world_scene is null.
 @export_range(0.01, 10.0, 0.01) var world_size: float = 0.1
 @export var player_collidable: bool = false
+
+@export_group("Visibility")
+## Reflected-light coefficient used by perception illumination sampling.
+@export_range(0.0, 1.0, 0.01) var albedo: float = 0.5
+## Self-luminous items are always visible and never blocked by shadow rays.
+@export var self_luminous: bool = false
 
 func is_stackable() -> bool:
 	return max_stack > 1

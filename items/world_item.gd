@@ -29,6 +29,7 @@ const PLAYER_COLLISION_LAYER := 1 << 2
 
 var is_held: bool = false
 var holder: Node3D
+var _world_model: Node3D
 
 func _ready() -> void:
 	if Engine.is_editor_hint():
@@ -50,42 +51,102 @@ func _ready() -> void:
 		component.interaction = interaction
 		add_child(component)
 
-## Editor-only preview. We only touch the visual here so we do not resize shared
-## collision resources just by opening the scene.
+## Editor-only preview. We show the item's real world scene if it has one, but
+## we never resize shared collision resources just by opening the scene.
 func _apply_editor_preview() -> void:
 	if item == null or item.definition == null:
 		return
-	var factor := maxf(item.definition.world_size, 0.01) / BASE_SIZE
-	var visual := get_node_or_null("Visual/Placeholder") as Node3D
-	if visual != null:
-		visual.scale = Vector3.ONE * factor
-	_apply_visual_color()
+	if item.definition.world_scene != null:
+		_show_world_scene(item.definition.world_scene, false)
+	else:
+		_show_placeholder_cube(item.definition)
 
 func _apply_world_properties() -> void:
 	if item == null or item.definition == null:
 		return
 	var definition := item.definition
-	var factor := maxf(definition.world_size, 0.01) / BASE_SIZE
-	var visual := get_node_or_null("Visual/Placeholder") as Node3D
-	if visual != null:
-		visual.scale = Vector3.ONE * factor
-	var collision := get_node_or_null("Collision") as CollisionShape3D
-	var collision_shape: Shape3D = null
-	if collision != null:
-		var shape := collision.shape
-		if shape is BoxShape3D:
-			# Duplicate the shape so changing this item's size does not change
-			# every other WorldItem in the scene.
-			var box := shape.duplicate() as BoxShape3D
-			box.size = Vector3.ONE * definition.world_size
-			collision.shape = box
-			collision_shape = box
-	var player_collision_shape := get_node_or_null("PlayerCollision/Collision") as CollisionShape3D
-	if player_collision_shape != null and collision_shape != null:
-		player_collision_shape.shape = collision_shape
+	if definition.world_scene != null:
+		_show_world_scene(definition.world_scene, true)
+	else:
+		_show_placeholder_cube(definition)
+		_apply_scalar_collision(definition)
 	# Definitions can opt into blocking the player, and scenes can force it on.
 	player_collidable = player_collidable or definition.player_collidable
 	_update_player_collision()
+
+## Instance a per-item world representation. The scene supplies the visible
+## meshes and a CollisionShape3D named "Hitbox" used for the item's physics.
+func _show_world_scene(scene: PackedScene, apply_hitbox: bool) -> void:
+	_free_world_model()
+	var visual := get_node_or_null("Visual") as Node3D
+	if visual == null:
+		return
+	var model := scene.instantiate() as Node3D
+	if model == null:
+		return
+	_world_model = model
+	visual.add_child(model)
+	var placeholder := get_node_or_null("Visual/Placeholder") as MeshInstance3D
+	if placeholder != null:
+		placeholder.visible = false
+	if apply_hitbox:
+		_apply_scene_hitbox(model)
+
+## The built-in cube used by items that have no custom world scene yet.
+func _show_placeholder_cube(definition: ItemDefinition) -> void:
+	_free_world_model()
+	var factor := maxf(definition.world_size, 0.01) / BASE_SIZE
+	var placeholder := get_node_or_null("Visual/Placeholder") as MeshInstance3D
+	if placeholder != null:
+		placeholder.scale = Vector3.ONE * factor
+		placeholder.visible = true
+	_apply_visual_color()
+
+## Fallback cube items size their collision from world_size. The editor preview
+## only scales the visual, so this runs at runtime to keep the physics box in
+## sync with what the player sees (and with drop/stack queries).
+func _apply_scalar_collision(definition: ItemDefinition) -> void:
+	var collision := get_node_or_null("Collision") as CollisionShape3D
+	if collision == null:
+		return
+	var box: BoxShape3D
+	if collision.shape is BoxShape3D:
+		# Duplicate so per-item edits never mutate the shared scene resource.
+		box = collision.shape.duplicate() as BoxShape3D
+	else:
+		box = BoxShape3D.new()
+	box.size = Vector3.ONE * maxf(definition.world_size, 0.01)
+	collision.shape = box
+	var player_collision := get_node_or_null("PlayerCollision/Collision") as CollisionShape3D
+	if player_collision != null:
+		player_collision.shape = box
+
+func _apply_scene_hitbox(model: Node) -> void:
+	if model == null:
+		return
+	var hitbox := model.get_node_or_null("Hitbox") as CollisionShape3D
+	if hitbox == null or hitbox.shape == null:
+		return
+	# Duplicate so per-item edits never mutate the shared scene resource.
+	var shape := hitbox.shape.duplicate()
+	var collision := get_node_or_null("Collision") as CollisionShape3D
+	if collision != null:
+		collision.shape = shape
+	var player_collision := get_node_or_null("PlayerCollision/Collision") as CollisionShape3D
+	if player_collision != null:
+		player_collision.shape = shape
+
+## Remove any instanced world model (including preview nodes left by the @tool
+## editor path) while keeping the built-in Placeholder cube intact.
+func _free_world_model() -> void:
+	_world_model = null
+	var visual := get_node_or_null("Visual") as Node3D
+	if visual == null:
+		return
+	for child in visual.get_children():
+		if child.name == "Placeholder":
+			continue
+		child.queue_free()
 
 func _update_player_collision() -> void:
 	var body := get_node_or_null("PlayerCollision") as StaticBody3D
@@ -128,6 +189,30 @@ func get_visual_size() -> float:
 	if instance != null and instance.definition != null:
 		return maxf(instance.definition.world_size, 0.01)
 	return 0.1
+
+func get_albedo() -> float:
+	if item != null and item.definition != null:
+		return clampf(item.definition.albedo, 0.0, 1.0)
+	return 0.5
+
+func is_self_luminous() -> bool:
+	return item != null and item.definition != null and item.definition.self_luminous
+
+## Four light samples around the item: head/top, left, right, and bottom/legs.
+func get_illumination_points() -> Array[Vector3]:
+	var extents := get_collision_extents()
+	if extents.is_zero_approx():
+		extents = Vector3.ONE * maxf(get_visual_size() * 0.5, 0.025)
+	var origin := global_position
+	var right := global_transform.basis.x.normalized()
+	var height := maxf(extents.y * 2.0, 0.05)
+	var side := maxf(extents.x, 0.02)
+	var points: Array[Vector3] = []
+	points.append(origin + Vector3.UP * height * 0.35)
+	points.append(origin - Vector3.UP * height * 0.05 - right * side)
+	points.append(origin - Vector3.UP * height * 0.05 + right * side)
+	points.append(origin - Vector3.UP * height * 0.4)
+	return points
 
 func get_collision_extents() -> Vector3:
 	var collision := get_node_or_null("Collision") as CollisionShape3D

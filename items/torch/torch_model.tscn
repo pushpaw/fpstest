@@ -1,0 +1,38 @@
+[gd_scene format=3 uid="uid://dulq371clhnjx"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4uf1x"]
+albedo_color = Color(0.36, 0.22, 0.1, 1)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="BoxMesh_uh7h3"]
+size = Vector3(0.08, 0.5, 0.08)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gtbt4"]
+albedo_color = Color(1, 0.85, 0.2, 1)
+roughness = 0.4
+emission_enabled = true
+emission = Color(1, 0.8, 0.3, 1)
+emission_energy_multiplier = 2.5
+
+[sub_resource type="BoxMesh" id="BoxMesh_lhoew"]
+size = Vector3(0.1, 0.1, 0.1)
+
+[node name="TorchModel" type="Node3D" unique_id=268793186]
+
+[node name="Body" type="MeshInstance3D" parent="." unique_id=763614027]
+material_override = SubResource("StandardMaterial3D_4uf1x")
+mesh = SubResource("BoxMesh_uh7h3")
+
+[node name="Tip" type="MeshInstance3D" parent="." unique_id=1832018927]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+material_override = SubResource("StandardMaterial3D_gtbt4")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_lhoew")
+
+[node name="Light" type="OmniLight3D" parent="." unique_id=1076497532 groups=["illumination_lights"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+light_color = Color(1, 0.85, 0.55, 1)
+light_energy = 2.0
+shadow_enabled = true
+shadow_bias = 0.05
+omni_range = 6.0

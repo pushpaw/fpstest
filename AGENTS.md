@@ -47,6 +47,13 @@ The optional MCP config is `.mcp.json`; it is not required to run the game.
 - Walk is **0.5×** running speed; crouch stacks on top.
 - Interaction is component-based (`interaction/`): pickup, talk, door actions, loot.
 - Hold-E menu is handled by `interaction/interaction_menu.gd` (autoload `InteractionMenu`).
+- First-person body: `player.gd` instantiates `entities/player_body.tscn` at runtime
+  as a visual-only `PlayerBody` (positioned from `_eye_height`, scaled with crouch).
+  This dedicated scene deliberately has **no** `NpcCamera` or per-part regions: it has
+  one body-wide `DamageRegion` on layer `8` with `damage_multiplier 1.0`. The head mesh
+  is `cast_shadow = SHADOWS_ONLY`, so it is hidden from the camera but still casts
+  shadows. `show_player_body` toggles it. The camera is pushed forward **10 cm**
+  (`camera_forward_offset`) so looking down clears the placeholder chest.
 
 ### Items and equipment
 
@@ -61,12 +68,26 @@ The optional MCP config is `.mcp.json`; it is not required to run the game.
     attack clips are selected by `WeaponAttack.viewmodel_animation`.
 - Impact flash/decal scenes are under `items/weapons/effects/`.
 - Weapon sounds are placeholder `SoundDefinition`s with no streams (events only).
+- World item representation: `ItemDefinition.world_scene` is a per-item scene that
+  supplies the visible meshes and a child `CollisionShape3D` named `Hitbox` (read by
+  `WorldItem` for the world physics shape). If `world_scene` is null, `WorldItem`
+  falls back to the built-in cube placeholder scaled by `world_size` and tinted by
+  `color`; its box collision is sized from `world_size` at runtime too (existing
+  cubes/keys/boxes use this fallback).
+- Torch: `items/torch/torch_model.tscn` (shared model), `torch_world.tscn` (model +
+  hitbox), `torch_viewmodel.tscn` (held variant). `items/definitions/torch.tres`.
+  The tip's `StandardMaterial3D` is emissive and `cast_shadow` is **off**; an
+  `OmniLight3D` sits at the tip center with dynamic shadows on (the brown handle
+  still casts). One pickupable torch floats in `Room/BackRoom` at y=1.8.
 
 ### Entities, damage, and death
 
 - `entities/entity.gd` is the shared NPC body controller.
 - Humanoids use `entities/humanoid_body.tscn` (reusable default body):
   - Six cylinder visual parts: head, torso, two arms, two legs.
+  - The torso top is lowered 10 cm (mesh height `0.55`, centre `y 1.025`) and squashed
+    to half depth (`scale.z 0.5`). Its hitbox is a `BoxShape3D` `0.48×0.55×0.24`
+    because Jolt rejects non-uniformly scaled cylinder shapes.
   - Six non-solid `DamageRegion` hitboxes on physics layer **4** (bit value `8`).
   - Multipliers: head `4×`, torso/arms `1×`, legs `0.75×`.
 - The solid movement collider remains a separate body collider.
@@ -95,12 +116,47 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   - Head turn range is on `EntityDefinition.head_turn_range_degrees`; humanoid default **80°**.
   - `look_around` runs after a wander arrival: left → right → center over **4 s**.
   - The yellow 5% debug cone is shown only for the entity captured by the AI debug tool.
+- Sight is gated by local illumination: `AIPerception._can_see` scales its effective
+  distance/acuity range by `Illumination.get_visibility_factor(target)`. Pitch black
+  (factor `0`) is invisible; self-luminous targets are always fully visible.
+- Targets provide up to **4** sample points via `get_illumination_points()` (head,
+  left, right, legs), an `albedo` reflectance, and a `self_luminous` flag.
 - The AI debug panel is `debug/ai_debug_tool.gd`.
 
 ### World and other systems
 
 - Doors: `doors/door.tscn`, `doors/test_doorway.tscn`; test door is keyed with brass
-  and starts locked. The brass key pickup is in `main.tscn`.
+  and starts locked. The brass key pickup is in `main.tscn`. The test doorway sits in
+  an opening cut into the main arena's south wall (z=+10).
+- World layout: main arena is 20×20. A smaller 16×12 ceilinged back room
+  (`Room/BackRoom`, z=10..22, x=±8) sits behind the south wall, reached through the
+  test door (the door is rotated 180° so it swings into the back room).
+- Environment volumes: `environment/environment_zone.tscn` (`EnvironmentZone`)
+  replaces the old `AmbientZone`. Each zone supplies gameplay `ambient_lux` (default
+  **0** outside all zones) and `ambient_db`; priority wins. `SoundManager.get_ambient_db_at`
+  reads zones via `contains_point`. In `main.tscn` (`Environment` node): `OutdoorAmbient`
+  covers the arena with `ambient_lux 0.5`, `IndoorAmbient` covers the back room with
+  `ambient_lux 0.1`; both use `ambient_db 30`. `WorldEnvironment` ambient energy is
+  **0**.
+- Rendering GI: `WorldEnvironment.environment` currently has **SDFGI enabled**
+  (`sdfgi_cascades 6`, `sdfgi_min_cell_size 0.23`, `sdfgi_bounce_feedback 0.6`,
+  `sdfgi_y_scale` compact, `sdfgi_use_occlusion` on, ambient energy 0). Project setting
+  `rendering/global_illumination/gi/use_half_resolution` is **true**. On the 11-year-old
+  dev laptop this is roughly **13 FPS outdoors / 22 indoors** at 720p (60 was with flat
+  ambient; 21/26 with the initial lower SDFGI settings). SDFGI is render-only: it has no
+  script API to query illumination, so AI perception still uses the analytic
+  `Illumination` sampler.
+- Visual ambient fallback: `environment/environment_visual.gd` can drive a flat
+  camera-zone ambient instead of GI. It is currently **disabled** via
+  `Environment.enabled = false` (and keeps ambient energy 0). When enabled it finds
+  the highest-priority `EnvironmentZone` containing the player and sets
+  `ambient_color` / `ambient_lux × visual_fill_scale` on the WorldEnvironment. The zones
+  remain in the scene as gameplay data (`ambient_lux`/`ambient_db`) for
+  `Illumination`/`SoundManager` regardless of the renderer mode.
+- Illumination: `environment/illumination.gd` (autoload `Illumination`) samples ambient
+  + every `Light3D` in the `illumination_lights` group, with per-light shadow raycasts
+  and brightness-based culling. Register any new light in that group. Light shadow
+  raycasts use collision mask `1`; self-luminous colliders are ignored.
 - Conversation system: `conversation/`; conversation state is in-memory only.
 - Barks/sound: `bark/`, `sound/`; no audio streams are currently assigned.
 - Localization: `localization/en.json`, `ja.json`.

@@ -387,6 +387,44 @@ func get_visual_size() -> float:
 		return maxf(definition.get_body_height(), 0.01)
 	return 0.1
 
+func get_albedo() -> float:
+	return clampf(definition.albedo, 0.0, 1.0) if definition != null else 0.5
+
+func is_self_luminous() -> bool:
+	return definition != null and definition.self_luminous
+
+## Four light samples: head, left, right, and the midpoint between the legs.
+func get_illumination_points() -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	var body := get_node_or_null("HumanoidBody") as Node3D
+	if body != null:
+		var head := body.get_node_or_null("Visual/HeadPivot") as Node3D
+		var arm_left := body.get_node_or_null("Visual/ArmLeft") as Node3D
+		var arm_right := body.get_node_or_null("Visual/ArmRight") as Node3D
+		var leg_left := body.get_node_or_null("Visual/LegLeft") as Node3D
+		var leg_right := body.get_node_or_null("Visual/LegRight") as Node3D
+		if head != null:
+			points.append(head.global_position)
+		if arm_left != null:
+			points.append(arm_left.global_position)
+		if arm_right != null:
+			points.append(arm_right.global_position)
+		if leg_left != null and leg_right != null:
+			points.append((leg_left.global_position + leg_right.global_position) * 0.5)
+		if points.size() >= 4:
+			return points
+	# Generic bodies: derive approximate points from eye height and radius.
+	var origin := global_position
+	var right := global_transform.basis.x.normalized()
+	var eye := definition.eye_height if definition != null else 1.5
+	var radius := maxf(definition.body_radius if definition != null else 0.3, 0.05)
+	points.clear()
+	points.append(origin + Vector3.UP * 0.05)
+	points.append(origin - Vector3.UP * eye * 0.35 - right * radius)
+	points.append(origin - Vector3.UP * eye * 0.35 + right * radius)
+	points.append(origin - Vector3.UP * eye * 0.75)
+	return points
+
 func get_save_id() -> StringName:
 	# Prefer an explicit scene id, then the definition id, then the node name.
 	if not save_id.is_empty():

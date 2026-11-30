@@ -73,9 +73,9 @@ func get_ambient_db_at(listener: Node3D) -> float:
 		return ambient_noise_db
 	var chosen_db := ambient_noise_db
 	var chosen_priority := -INF
-	for node in get_tree().get_nodes_in_group("ambient_zones"):
-		var zone := node as AmbientZone
-		if zone == null or not zone.overlaps_body(listener):
+	for node in get_tree().get_nodes_in_group("environment_zones"):
+		var zone := node as EnvironmentZone
+		if zone == null or not zone.contains_point(listener.global_position):
 			continue
 		if float(zone.ambient_priority) > chosen_priority or (float(zone.ambient_priority) == chosen_priority and zone.ambient_db > chosen_db):
 			chosen_priority = float(zone.ambient_priority)

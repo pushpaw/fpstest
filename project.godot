@@ -27,11 +27,12 @@ SoundManager="*uid://bl7avhgpxkuu7"
 WeaponHUD="*uid://djupnw3xjri0u"
 InteractionMenu="*uid://8jfllrc0a41e"
 ContainerUI="*res://inventory/container_ui.gd"
+Illumination="*uid://bocjh2ndsi8bk"
 
 [display]
 
-window/size/viewport_width=1920
-window/size/viewport_height=1080
+window/size/viewport_width=1280
+window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
@@ -113,3 +114,4 @@ quick_switch={
 [rendering]
 
 rendering_device/driver.windows="d3d12"
+global_illumination/gi/use_half_resolution=true

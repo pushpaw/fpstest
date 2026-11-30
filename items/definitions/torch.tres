@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://dwlfe6buf7yjf"]
+
+[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_em4b5"]
+[ext_resource type="PackedScene" uid="uid://d34qlstlb7occ" path="res://items/torch/torch_viewmodel.tscn" id="2_i85ky"]
+[ext_resource type="PackedScene" uid="uid://dht2dp62qnk4r" path="res://items/torch/torch_world.tscn" id="3_5g0jb"]
+
+[resource]
+script = ExtResource("1_em4b5")
+id = &"torch"
+display_name = "Torch"
+display_name_key = &"item.torch.name"
+description = "A crude wooden torch that gives off a warm light."
+description_key = &"item.torch.description"
+color = Color(0.36, 0.22, 0.1, 1)
+viewmodel_scene = ExtResource("2_i85ky")
+world_scene = ExtResource("3_5g0jb")
+world_size = 0.5
+albedo = 0.4
+self_luminous = true

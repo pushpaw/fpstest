@@ -30,6 +30,12 @@ enum MovementMode { GROUNDED, FLYING, SWIMMING, STATIONARY }
 @export var model_offset: Vector3 = Vector3.ZERO
 @export var color: Color = Color.WHITE
 
+@export_group("Visibility")
+## Reflected-light coefficient used by perception illumination sampling.
+@export_range(0.0, 1.0, 0.01) var albedo: float = 0.5
+## Self-luminous entities are always visible and ignored by shadow rays.
+@export var self_luminous: bool = false
+
 @export_group("Movement")
 @export var movement_mode: MovementMode = MovementMode.GROUNDED
 @export_range(0.0, 100.0, 0.01) var max_speed: float = 3.0

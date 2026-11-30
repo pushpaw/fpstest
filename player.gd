@@ -9,6 +9,8 @@ extends CharacterBody3D
 @export var jump_velocity: float = 4.0
 @export var gravity: float = 9.8
 @export var mouse_sensitivity: float = 0.0025
+## Push the camera slightly forward so looking down clears the placeholder chest.
+@export var camera_forward_offset: float = 0.10
 @export var default_static_friction: float = 1.5
 @export var standing_eye_height: float = 1.5
 @export var headroom: float = 0.1
@@ -17,6 +19,12 @@ extends CharacterBody3D
 @export var crouch_speed_multiplier: float = 0.6
 @export var crouch_toggle: bool = false
 @export var ground_grace_time: float = 0.15
+@export_range(0.0, 1.0, 0.01) var albedo: float = 0.5
+@export var self_luminous: bool = false
+## First-person placeholder body. A dedicated scene (not the NPC body) so it can
+## omit AI cameras and per-part damage regions.
+@export var player_body_scene: PackedScene = preload("res://entities/player_body.tscn")
+@export var show_player_body: bool = true
 
 @onready var camera: Camera3D = $Camera
 @onready var collision: CollisionShape3D = $Collision
@@ -28,6 +36,7 @@ var _crouch_toggled: bool = false
 var _eye_height: float = 0.0
 var _ground_grace: float = 0.0
 var _shape: CylinderShape3D
+var _player_body: Node3D
 var input_locked: bool = false
 var crouch_locked: bool = false
 
@@ -38,8 +47,9 @@ func _ready() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	_shape = collision.shape as CylinderShape3D
 	_eye_height = standing_eye_height
-	camera.position = Vector3.ZERO
+	camera.position = Vector3(0.0, 0.0, -camera_forward_offset)
 	_apply_crouch_shape()
+	_setup_player_body()
 
 func set_input_locked(locked: bool) -> void:
 	input_locked = locked
@@ -58,6 +68,23 @@ func get_perception_tags() -> Array[StringName]:
 
 func get_visual_size() -> float:
 	return standing_eye_height + headroom
+
+func get_albedo() -> float:
+	return albedo
+
+func is_self_luminous() -> bool:
+	return self_luminous
+
+## Four light samples: head/eye, left torso, right torso, and legs.
+func get_illumination_points() -> Array[Vector3]:
+	var basis := global_transform.basis
+	var origin := global_position
+	var points: Array[Vector3] = []
+	points.append(origin + basis * Vector3(0.0, 0.05, 0.0))
+	points.append(origin + basis * Vector3(-0.3, -0.55, 0.0))
+	points.append(origin + basis * Vector3(0.3, -0.55, 0.0))
+	points.append(origin + basis * Vector3(0.0, -1.15, 0.0))
+	return points
 
 func _unhandled_input(event: InputEvent) -> void:
 	if input_locked:
@@ -150,6 +177,28 @@ func _apply_crouch_shape() -> void:
 	_shape.height = body_height
 	# Keep the cylinder centered between the floor and eye height.
 	collision.position.y = (headroom - _eye_height) * 0.5
+	_update_player_body()
+
+## Visual-only first-person body. Uses its own scene so it deliberately lacks an
+## NPC camera and per-part hitboxes; it has a single body-wide DamageRegion and
+## the head mesh is shadow-only in that scene.
+func _setup_player_body() -> void:
+	if not show_player_body or player_body_scene == null:
+		return
+	var body := player_body_scene.instantiate() as Node3D
+	if body == null:
+		return
+	body.name = "PlayerBody"
+	add_child(body)
+	_player_body = body
+	_update_player_body()
+
+func _update_player_body() -> void:
+	if _player_body == null or not is_instance_valid(_player_body):
+		return
+	var scale_factor := maxf(_eye_height / 1.5, 0.1)
+	_player_body.position = Vector3(0.0, -_eye_height, 0.0)
+	_player_body.scale = Vector3.ONE * scale_factor
 
 func _get_floor_friction() -> float:
 	return default_static_friction

@@ -174,17 +174,21 @@ func _can_see(target: Node3D) -> bool:
 	var angle := rad_to_deg(forward.normalized().angle_to(to_target.normalized()))
 	if angle > fov_degrees * 0.5:
 		return false
-	if not _profile.require_line_of_sight:
-		return true
-	# The first thing the ray hits has to be our target, not a wall or another body.
-	var query := PhysicsRayQueryParameters3D.create(eye, target.global_position)
-	query.collision_mask = SIGHT_COLLISION_MASK
-	query.collide_with_areas = true
-	query.exclude = [_body.get_rid()]
-	var hit := _body.get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return false
-	var collider := hit.get("collider") as Node
-	if collider == null:
-		return false
-	return collider == target or target.is_ancestor_of(collider)
+	if _profile.require_line_of_sight:
+		# The first thing the ray hits has to be our target, not a wall or another body.
+		var query := PhysicsRayQueryParameters3D.create(eye, target.global_position)
+		query.collision_mask = SIGHT_COLLISION_MASK
+		query.collide_with_areas = true
+		query.exclude = [_body.get_rid()]
+		var hit := _body.get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			return false
+		var collider := hit.get("collider") as Node
+		if collider == null:
+			return false
+		if collider != target and not target.is_ancestor_of(collider):
+			return false
+	# Local illumination scales our effective distance/acuity range. Pitch black
+	# yields a factor of 0, so even a point-blank target is invisible.
+	var light_factor := Illumination.get_visibility_factor(target)
+	return distance <= effective_range * light_factor

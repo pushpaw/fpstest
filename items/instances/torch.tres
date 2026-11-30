@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="ItemInstance" format=3 uid="uid://bmdfw48i54uk3"]
+
+[ext_resource type="Resource" uid="uid://dwlfe6buf7yjf" path="res://items/definitions/torch.tres" id="1_p322o"]
+[ext_resource type="Script" uid="uid://dn5066m2jhbxf" path="res://items/item_instance.gd" id="2_jyeb4"]
+
+[resource]
+script = ExtResource("2_jyeb4")
+definition = ExtResource("1_p322o")

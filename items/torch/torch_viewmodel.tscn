@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://d34qlstlb7occ"]
+
+[ext_resource type="PackedScene" uid="uid://dulq371clhnjx" path="res://items/torch/torch_model.tscn" id="1_si68c"]
+
+[node name="TorchViewmodel" type="Node3D" unique_id=2117511402]
+
+[node name="Model" parent="." unique_id=268793186 instance=ExtResource("1_si68c")]
+transform = Transform3D(1, 0, 0, 0, 0.64279115, 0.76604146, 0, -0.76604146, 0.64279115, 0.3, -0.35, -0.5)

@@ -1,0 +1,115 @@
+[gd_scene format=3 uid="uid://b25nsshtb15kv"]
+
+[ext_resource type="Script" uid="uid://cyury2rsol0af" path="res://entities/damage_region.gd" id="1_aodbh"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_vaomu"]
+albedo_color = Color(0.5, 0.68, 0.45, 1)
+roughness = 0.55
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_1oa7j"]
+top_radius = 0.14
+bottom_radius = 0.14
+height = 0.28
+radial_segments = 12
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gplh0"]
+albedo_color = Color(0.5, 0.68, 0.45, 1)
+roughness = 0.55
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_q8di2"]
+top_radius = 0.24
+bottom_radius = 0.24
+height = 0.55
+radial_segments = 12
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_22uog"]
+albedo_color = Color(0.5, 0.68, 0.45, 1)
+roughness = 0.55
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_8hgh6"]
+top_radius = 0.07
+bottom_radius = 0.07
+height = 0.65
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7o22h"]
+albedo_color = Color(0.5, 0.68, 0.45, 1)
+roughness = 0.55
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_adkax"]
+top_radius = 0.07
+bottom_radius = 0.07
+height = 0.65
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5pr1q"]
+albedo_color = Color(0.5, 0.68, 0.45, 1)
+roughness = 0.55
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_86xss"]
+top_radius = 0.105
+bottom_radius = 0.105
+height = 0.75
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_siodb"]
+albedo_color = Color(0.5, 0.68, 0.45, 1)
+roughness = 0.55
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_0274a"]
+top_radius = 0.105
+bottom_radius = 0.105
+height = 0.75
+radial_segments = 10
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_10j5k"]
+height = 1.7
+radius = 0.3
+
+[node name="PlayerBody" type="Node3D" unique_id=1283476214]
+
+[node name="Visual" type="Node3D" parent="." unique_id=877708942]
+
+[node name="HeadPivot" type="Node3D" parent="Visual" unique_id=353956309]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+
+[node name="Head" type="MeshInstance3D" parent="Visual/HeadPivot" unique_id=1302790664]
+material_override = SubResource("StandardMaterial3D_vaomu")
+cast_shadow = 3
+mesh = SubResource("CylinderMesh_1oa7j")
+
+[node name="Torso" type="MeshInstance3D" parent="Visual" unique_id=701998366]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.5, 0, 1.025, 0)
+material_override = SubResource("StandardMaterial3D_gplh0")
+mesh = SubResource("CylinderMesh_q8di2")
+
+[node name="ArmLeft" type="MeshInstance3D" parent="Visual" unique_id=1741007905]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.33, 0.95, 0)
+material_override = SubResource("StandardMaterial3D_22uog")
+mesh = SubResource("CylinderMesh_8hgh6")
+
+[node name="ArmRight" type="MeshInstance3D" parent="Visual" unique_id=1815530879]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 0.95, 0)
+material_override = SubResource("StandardMaterial3D_7o22h")
+mesh = SubResource("CylinderMesh_adkax")
+
+[node name="LegLeft" type="MeshInstance3D" parent="Visual" unique_id=1822518021]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.13, 0.375, 0)
+material_override = SubResource("StandardMaterial3D_5pr1q")
+mesh = SubResource("CylinderMesh_86xss")
+
+[node name="LegRight" type="MeshInstance3D" parent="Visual" unique_id=1681715812]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, 0.375, 0)
+material_override = SubResource("StandardMaterial3D_siodb")
+mesh = SubResource("CylinderMesh_0274a")
+
+[node name="DamageRegion" type="Area3D" parent="." unique_id=1482108247]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("1_aodbh")
+region_id = &"body"
+
+[node name="Collision" type="CollisionShape3D" parent="DamageRegion" unique_id=993860651]
+shape = SubResource("CylinderShape3D_10j5k")

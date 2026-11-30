@@ -60,9 +60,15 @@ func close() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_open():
 		return
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("inventory"):
 		close()
 		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton:
+		var mouse_event := event as InputEventMouseButton
+		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_RIGHT:
+			close()
+			get_viewport().set_input_as_handled()
 
 func _build_ui() -> void:
 	_panel = PanelContainer.new()
@@ -104,7 +110,7 @@ func _build_ui() -> void:
 	_items.add_theme_constant_override("separation", 8)
 	scroll.add_child(_items)
 	var hint := Label.new()
-	hint.text = "Esc: Close"
+	hint.text = "Esc / Tab / Right Click: Close"
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(0.75, 0.8, 0.9, 1))
 	box.add_child(hint)
