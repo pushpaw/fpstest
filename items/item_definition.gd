@@ -12,10 +12,16 @@ extends Resource
 ## One means unique/non-stackable; anything above one can merge in inventories.
 @export_range(1, 9999) var max_stack: int = 1
 @export var tags: Array[StringName] = []
+## Whether the inventory exposes a Use action for this item.
+@export var usable: bool = false
 ## Non-empty on key items. Doors compare their lock ID against this.
 @export var key_id: StringName = &""
 @export var color: Color = Color.WHITE
 @export var viewmodel_scene: PackedScene
+## If set, dropping this item spawns this scene (used by corpse items).
+@export var dropped_entity_scene: PackedScene
+## Heavy world items slide on the ground instead of being lifted.
+@export var heavy: bool = false
 
 @export_group("World")
 ## Full world representation: visible meshes plus a CollisionShape3D named

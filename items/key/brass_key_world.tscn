@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://b5frvpmlhlbch"]
+
+[ext_resource type="PackedScene" uid="uid://bakw5u6um2fr0" path="res://models/key.glb" id="1_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7xrwy"]
+size = Vector3(0.45892334, 0.05806732, 0.20092773)
+
+[node name="Node3D" type="Node3D" unique_id=1982987699]
+
+[node name="key" parent="." unique_id=580172356 instance=ExtResource("1_model")]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 0, 0, 0)
+
+[node name="Hitbox" type="CollisionShape3D" parent="." unique_id=690908534]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, -0.011808477, 0.00025558472, 0.00036621094)
+shape = SubResource("BoxShape3D_7xrwy")

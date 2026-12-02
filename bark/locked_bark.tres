@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="BarkLine" format=3]
+
+[ext_resource type="Script" path="res://entities/bark_line.gd" id="1_bark"]
+
+[resource]
+script = ExtResource("1_bark")
+id = &"locked"
+translations = {
+"en": "*Locked*",
+"ja": "*施錠*"
+}
+chance_modifier = 1.0

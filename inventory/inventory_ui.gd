@@ -83,6 +83,9 @@ func is_open() -> bool:
 	return root.visible
 
 func open() -> void:
+	var item_use := get_node_or_null("/root/ItemUseController")
+	if item_use != null:
+		item_use.cancel()
 	if player != null:
 		player.call("set_input_locked", true)
 		player.call("set_crouch_locked", true)
@@ -130,6 +133,12 @@ func _refresh_list() -> void:
 		item_button.pressed.connect(_on_item_pressed.bind(instance))
 		row.add_child(item_button)
 		# These action buttons only show for the selected row, keeping the list tidy.
+		var use_button := Button.new()
+		use_button.text = Localization.t("ui.inventory.use", "Use")
+		use_button.add_theme_font_size_override("font_size", 16)
+		use_button.visible = instance == _active_item and instance.definition != null and instance.definition.usable
+		use_button.pressed.connect(_on_use_pressed.bind(instance))
+		row.add_child(use_button)
 		var drop_button := Button.new()
 		drop_button.text = Localization.t("ui.inventory.drop", "Drop")
 		drop_button.add_theme_font_size_override("font_size", 16)
@@ -169,6 +178,14 @@ func _on_item_pressed(instance: ItemInstance) -> void:
 func _on_inventory_changed() -> void:
 	if is_open():
 		_refresh_list()
+
+func _on_use_pressed(instance: ItemInstance) -> void:
+	if instance == null:
+		return
+	close()
+	var item_use := get_node_or_null("/root/ItemUseController")
+	if item_use != null:
+		item_use.begin(instance, player)
 
 func _on_drop_pressed(instance: ItemInstance) -> void:
 	if interactor == null:

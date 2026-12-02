@@ -78,6 +78,12 @@ enum MovementMode { GROUNDED, FLYING, SWIMMING, STATIONARY }
 ## Leave this empty for a silent entity. Otherwise it supplies gait/sounds/gain.
 @export var footstep_profile: FootstepProfile
 
+@export_group("Corpse")
+## Small corpses can be picked up into the inventory.
+@export var corpse_pickup_enabled: bool = false
+## ItemDatabase id used when this corpse is picked up.
+@export var corpse_item_id: StringName = &""
+
 func get_localized_display_name() -> String:
 	return Localization.t(display_name_key, display_name)
 

@@ -12,7 +12,8 @@ extends Resource
 @export var pixel_size: float = 0.003
 @export var billboard: BaseMaterial3D.BillboardMode = BaseMaterial3D.BILLBOARD_ENABLED
 @export var fixed_size: bool = false
-@export var no_depth_test: bool = false
+## Barks are UI-like feedback, so default to drawing in front of world geometry.
+@export var no_depth_test: bool = true
 @export var render_priority: int = 0
 
 @export_group("Placement")

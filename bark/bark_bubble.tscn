@@ -6,6 +6,7 @@
 script = ExtResource("1_bubble")
 
 [node name="Label" type="Label3D" parent="."]
+no_depth_test = true
 pixel_size = 0.003
 billboard = 1
 font_size = 56

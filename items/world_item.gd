@@ -223,6 +223,9 @@ func get_collision_extents() -> Vector3:
 		return Vector3.ZERO
 	return placeholder.mesh.get_aabb().size * 0.5 * placeholder.scale.abs()
 
+func is_heavy() -> bool:
+	return item != null and item.definition != null and item.definition.heavy
+
 func get_collision_shape() -> Shape3D:
 	var collision := get_node_or_null("Collision") as CollisionShape3D
 	if collision == null:

@@ -5,6 +5,7 @@ extends Node
 
 signal equipment_changed
 signal deployed_changed(slot: int)
+signal stowed_changed(stowed: bool)
 
 enum Slot { PRIMARY, SECONDARY }
 
@@ -16,6 +17,7 @@ enum Slot { PRIMARY, SECONDARY }
 var primary: ItemInstance
 var secondary: ItemInstance
 var deployed_slot: int = Slot.PRIMARY
+var stowed: bool = false
 
 func _ready() -> void:
 	if inventory_component != null:
@@ -86,6 +88,19 @@ func deploy(slot: int) -> int:
 func get_deployed_slot() -> int:
 	return deployed_slot
 
+func is_stowed() -> bool:
+	return stowed
+
+func set_stowed(value: bool) -> void:
+	if stowed == value:
+		return
+	stowed = value
+	stowed_changed.emit(stowed)
+	_refresh_viewmodel()
+
+func toggle_stowed() -> void:
+	set_stowed(not stowed)
+
 func get_deployed_item() -> ItemInstance:
 	return get_slot(deployed_slot)
 
@@ -109,6 +124,9 @@ func _on_inventory_changed() -> void:
 
 func _refresh_viewmodel() -> void:
 	if viewmodel == null:
+		return
+	if stowed:
+		viewmodel.clear()
 		return
 	var item := get_deployed_item()
 	if item == null or item.definition == null:

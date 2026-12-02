@@ -32,3 +32,5 @@ bark_set = ExtResource("4_barks")
 timed_barks = false
 ai_profile = ExtResource("2_ai")
 footstep_profile = ExtResource("3_feet")
+corpse_pickup_enabled = true
+corpse_item_id = &"dead_rat"

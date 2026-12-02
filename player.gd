@@ -39,6 +39,7 @@ var _shape: CylinderShape3D
 var _player_body: Node3D
 var input_locked: bool = false
 var crouch_locked: bool = false
+var external_speed_multiplier: float = 1.0
 
 func _ready() -> void:
 	add_to_group("player")
@@ -60,8 +61,14 @@ func set_crouch_locked(locked: bool) -> void:
 func is_input_locked() -> bool:
 	return input_locked
 
+func set_external_speed_multiplier(value: float) -> void:
+	external_speed_multiplier = clampf(value, 0.01, 1.0)
+
 func get_crouch_amount() -> float:
 	return _crouch_amount
+
+func get_eye_height() -> float:
+	return _eye_height
 
 func get_perception_tags() -> Array[StringName]:
 	return [&"humanoid", &"player"]
@@ -133,7 +140,7 @@ func _physics_process(delta: float) -> void:
 
 	# Walking caps at half running speed; crouching stacks on top of that.
 	var walk_multiplier := walk_speed_multiplier if Input.is_action_pressed("walk") else 1.0
-	var speed_limit := max_speed * walk_multiplier * lerpf(1.0, crouch_speed_multiplier, _crouch_amount)
+	var speed_limit := max_speed * walk_multiplier * external_speed_multiplier * lerpf(1.0, crouch_speed_multiplier, _crouch_amount)
 	var horizontal := Vector2(velocity.x, velocity.z)
 	if horizontal.length() > speed_limit:
 		horizontal = horizontal.normalized() * speed_limit

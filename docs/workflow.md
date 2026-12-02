@@ -1,0 +1,64 @@
+# FPSTest — Agent Workflow
+
+## Editing
+
+- Use the repository edit/write tools for text changes.
+- Do **not** use Python for file edits.
+- Prefer targeted edits over whole-file rewrites unless a rewrite is genuinely
+  clearer.
+- Read targeted line ranges or grep for symbols; avoid loading large files unless
+  needed.
+- Read `AGENTS.md` only when it may have changed. The agent already receives it at
+  startup.
+- Keep changes scoped; do not reformat unrelated files.
+
+## Localization
+
+- Do **not** add to `localization/en.json`, `localization/ja.json`, or other locale
+  files unless the user explicitly asks for localization.
+- New user-facing text must still be localization-ready:
+  - use `Localization.t("some.key", "Temporary English")`, or
+  - use a `display_name_key`/fallback pattern.
+- Do not add translated strings on your own initiative.
+- Temporary English fallbacks are fine; the key and lookup path are the important
+  part.
+
+## Testing and verification
+
+- Prefer headless test scripts over long interactive runtime sequences.
+- For script changes, run focused offline checks on touched scripts.
+- Run one project-wide compile/diagnostic check near the end, not after every edit.
+- Use the running game or MCP runtime tools only when the behavior is genuinely
+  interactive, visual, or input-driven.
+- Skip screenshots unless visual verification is essential.
+- Batch independent checks where possible.
+- Never claim a test passed unless it was actually run.
+
+## Token and context efficiency
+
+- Keep status summaries short.
+- Do not repeat large tool outputs or full files in the response.
+- Avoid re-reading `AGENTS.md`; open `docs/` files only when relevant.
+- Keep this repository's docs current instead of relying on chat history.
+- Prefer a fresh session when switching to an unrelated feature.
+- Do not use Python as a shortcut for simple edits.
+
+## Git and repository
+
+- Track source, resources, `.uid` files, `.agents/`, `.mcp.json`, docs, and the
+  intentional `backup/ai_complex` reference.
+- Do not commit `.godot/`, exported binaries (`.pck`, `.exe`, `.x86_64`, `.zip`),
+  OS/editor files, or temporary logs.
+- Do not commit unless the user explicitly asks.
+- Keep `AGENTS.md` and `docs/` updated when systems, controls, or conventions change.
+
+## Handoff
+
+When starting a task:
+
+1. Read `AGENTS.md`.
+2. Open only the relevant `docs/` reference.
+3. Inspect the files involved.
+4. Make a focused change.
+5. Run the smallest meaningful verification.
+6. Report the result briefly.

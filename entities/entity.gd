@@ -179,6 +179,52 @@ func get_inventory() -> Inventory:
 		return null
 	return inventory_component.inventory
 
+func get_corpse_item_definition() -> ItemDefinition:
+	if definition == null or definition.corpse_item_id.is_empty():
+		return null
+	return ItemDatabase.get_definition(definition.corpse_item_id)
+
+func can_pick_up_corpse() -> bool:
+	return _dead and definition != null and definition.corpse_pickup_enabled and get_corpse_item_definition() != null
+
+func create_corpse_item() -> ItemInstance:
+	var corpse_definition := get_corpse_item_definition()
+	if corpse_definition == null:
+		return null
+	var result := ItemInstance.new()
+	result.definition = corpse_definition
+	result.state["corpse"] = {
+		"save_id": String(get_save_id()),
+		"inventory": _serialize_inventory(),
+	}
+	return result
+
+func _serialize_inventory() -> Array:
+	var result: Array = []
+	if inventory_component == null or inventory_component.inventory == null:
+		return result
+	for item in inventory_component.inventory.items:
+		if item != null:
+			result.append(item.duplicate(true))
+	return result
+
+func _restore_inventory(items: Array) -> void:
+	if inventory_component == null or inventory_component.inventory == null:
+		return
+	inventory_component.inventory.clear()
+	for item in items:
+		if item is ItemInstance:
+			inventory_component.inventory.add_item(item)
+
+func restore_corpse(corpse_data: Dictionary) -> void:
+	if corpse_data.has("save_id"):
+		save_id = StringName(str(corpse_data["save_id"]))
+	var saved_inventory: Variant = corpse_data.get("inventory", [])
+	if saved_inventory is Array:
+		_restore_inventory(saved_inventory)
+	_mark_dead()
+	_apply_immediate_death_pose()
+
 func get_npc_camera() -> Camera3D:
 	return _npc_camera
 
@@ -257,6 +303,11 @@ func apply_region_damage(region, base_damage: float, hit_position: Vector3 = Vec
 func _die() -> void:
 	if _dead:
 		return
+	_mark_dead()
+	_play_death_animation()
+	died.emit()
+
+func _mark_dead() -> void:
 	_dead = true
 	health = 0.0
 	velocity = Vector3.ZERO
@@ -266,8 +317,6 @@ func _die() -> void:
 	_shutdown_footsteps()
 	_set_death_interaction()
 	_setup_death_pose()
-	_play_death_animation()
-	died.emit()
 
 func _shutdown_ai() -> void:
 	if _ai != null:
@@ -284,6 +333,11 @@ func _shutdown_footsteps() -> void:
 
 func _set_death_interaction() -> void:
 	var component := get_node_or_null("Interaction") as InteractionComponent
+	if can_pick_up_corpse():
+		component = _ensure_interaction_component()
+		component.interactions.clear()
+		component.interaction = CorpsePickupInteraction.new()
+		return
 	if get_inventory() == null:
 		if component != null:
 			component.queue_free()
@@ -368,13 +422,35 @@ func _fall_back_death_pose() -> void:
 	var tween := create_tween()
 	tween.tween_property(_death_pivot, "rotation", Vector3(0.0, 0.0, -PI * 0.5), 0.6)
 
+func _apply_immediate_death_pose() -> void:
+	if _death_pivot == null:
+		return
+	var animation := DEFAULT_DEATH_ANIMATION
+	if definition != null and definition.death_animation != null:
+		animation = definition.death_animation
+	if animation == null:
+		_death_pivot.rotation = Vector3(0.0, 0.0, -PI * 0.5)
+		return
+	_death_player = get_node_or_null(DEATH_PLAYER_NAME) as AnimationPlayer
+	if _death_player == null:
+		_death_player = AnimationPlayer.new()
+		_death_player.name = DEATH_PLAYER_NAME
+		_death_player.root_node = ^".."
+		add_child(_death_player)
+	var library := AnimationLibrary.new()
+	library.add_animation(&"death", animation)
+	_death_player.add_animation_library(&"", library)
+	_death_player.play(&"death")
+	_death_player.seek(animation.length, true)
+	_death_player.pause()
+
 func _on_death_animation_finished(animation_name: StringName) -> void:
 	if animation_name != &"death" or _death_player == null:
 		return
 	var animation := _death_player.get_animation(&"death")
 	if animation != null:
 		_death_player.seek(animation.length, true)
-	_death_player.pause()
+		_death_player.pause()
 
 func get_perception_tags() -> Array[StringName]:
 	if definition != null:

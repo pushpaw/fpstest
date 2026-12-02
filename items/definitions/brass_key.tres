@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="ItemDefinition" format=3]
+[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://ybg63tamv1ry"]
 
-[ext_resource type="Script" path="res://items/item_definition.gd" id="1_item"]
+[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_item"]
+[ext_resource type="PackedScene" uid="uid://b5frvpmlhlbch" path="res://items/key/brass_key_world.tscn" id="2_world"]
 
 [resource]
 script = ExtResource("1_item")
@@ -8,6 +9,8 @@ id = &"brass_key"
 display_name = "Brass Key"
 description = "A small brass key."
 tags = Array[StringName]([&"key"])
+usable = true
 key_id = &"brass"
 color = Color(0.75, 0.6, 0.25, 1)
-world_size = 0.05
+world_scene = ExtResource("2_world")
+world_size = 0.12

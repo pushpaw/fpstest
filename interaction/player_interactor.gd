@@ -14,11 +14,16 @@ const DEFAULT_DROP_SOUND := preload("res://sound/definitions/item_drop.tres")
 @export var max_interaction_angle_degrees: float = 10.0
 @export var hold_distance: float = 0.6
 @export var hold_surface_clearance: float = 0.05
+@export var heavy_drag_speed_multiplier: float = 0.125
+@export var corpse_slide_distance: float = 0.9
 @export_flags_3d_physics var hold_collision_mask: int = 3
 @export var hold_action: StringName = &"hold"
 @export var prevent_illegal_drop: bool = true
 @export var interact_action: StringName = &"interact"
+## Keep the menu implementation available, but doors currently use item-use mode.
+@export var interaction_menu_enabled: bool = false
 @export var interaction_menu_hold_time: float = 0.3
+@export var stow_action: StringName = &"stow"
 @export var drop_action: StringName = &"drop"
 @export var quick_switch_action: StringName = &"quick_switch"
 @export var world_items_parent_path: NodePath = ^"../../WorldItems"
@@ -33,6 +38,8 @@ const DEFAULT_DROP_SOUND := preload("res://sound/definitions/item_drop.tres")
 @onready var world_items_parent: Node3D = get_node_or_null(world_items_parent_path) as Node3D
 
 var held_item: WorldItem
+var dragged_corpse: Entity
+var _corpse_drag_offset: Vector3
 var _hold_query: PhysicsShapeQueryParameters3D
 var _focused_interaction_distance: float = 0.0
 var _interact_holding: bool = false
@@ -43,21 +50,33 @@ var _menu_actions: Array[Interaction] = []
 func _ready() -> void:
 	if drop_sound == null:
 		drop_sound = DEFAULT_DROP_SOUND
+	_ensure_action(stow_action, KEY_F)
 
 func _physics_process(delta: float) -> void:
 	# Dialogue, inventory, and pause all lock player input; do not fight them.
 	if player != null and player.has_method("is_input_locked") and player.is_input_locked():
 		_close_menu()
+		_release_corpse()
+		if held_item != null and held_item.is_heavy():
+			_set_heavy_drag(false)
 		return
 	if InteractionMenu.is_open():
 		if _menu_component == null or not is_instance_valid(_menu_component) or _find_focused_interaction_component() != _menu_component:
 			_close_menu()
 	if held_item != null and not is_instance_valid(held_item):
 		held_item = null
+		_set_heavy_drag(false)
+	if dragged_corpse != null and not is_instance_valid(dragged_corpse):
+		dragged_corpse = null
+		_set_heavy_drag(false)
 	if held_item != null:
 		_update_hold_position()
 		if Input.is_action_just_pressed(hold_action):
 			_try_release()
+	elif dragged_corpse != null:
+		_update_corpse_drag()
+		if Input.is_action_just_pressed(hold_action):
+			_release_corpse()
 	elif Input.is_action_just_pressed(hold_action):
 		_try_grab()
 	_handle_interact_input(delta)
@@ -65,6 +84,9 @@ func _physics_process(delta: float) -> void:
 		_try_drop()
 	if Input.is_action_just_pressed(quick_switch_action):
 		_try_quick_switch()
+	if Input.is_action_just_pressed(stow_action) and not ItemUseController.is_active():
+		if equipment_component != null:
+			equipment_component.toggle_stowed()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not InteractionMenu.is_open():
@@ -112,6 +134,8 @@ func _try_interact_default() -> void:
 	_execute_action(component, actions[0])
 
 func _open_action_menu() -> void:
+	if not interaction_menu_enabled:
+		return
 	var component := _find_focused_interaction_component()
 	if component == null:
 		return
@@ -150,7 +174,22 @@ func _try_grab() -> void:
 	var item := get_focused_item(true)
 	if item != null and item.try_hold(player):
 		held_item = item
+		if held_item.is_heavy():
+			_set_heavy_drag(true)
 		_update_hold_position()
+		return
+	var corpse := get_focused_corpse()
+	if corpse != null:
+		dragged_corpse = corpse
+		if not _corpse_is_small(corpse):
+			_set_heavy_drag(true)
+			var cursor_point := _get_cursor_ground_point()
+			_corpse_drag_offset = Vector3(
+				corpse.global_position.x - cursor_point.x,
+				0.0,
+				corpse.global_position.z - cursor_point.z
+			)
+		_update_corpse_drag()
 
 
 
@@ -214,6 +253,14 @@ func _try_drop() -> void:
 	if equipment_component.unequip(slot):
 		drop_item(item)
 
+func _ensure_action(action: StringName, keycode: Key) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action)
+	var event := InputEventKey.new()
+	event.physical_keycode = keycode
+	InputMap.action_add_event(action, event)
+
 func _try_quick_switch() -> void:
 	if equipment_component != null:
 		equipment_component.quick_switch()
@@ -230,6 +277,11 @@ func drop_item(instance: ItemInstance) -> bool:
 	return _spawn_dropped_item(instance)
 
 func _spawn_dropped_item(instance: ItemInstance) -> bool:
+	if instance.definition != null and instance.definition.dropped_entity_scene != null:
+		if _spawn_dropped_entity(instance):
+			return true
+		inventory_component.inventory.add_item(instance)
+		return false
 	if world_items_parent == null:
 		inventory_component.inventory.add_item(instance)
 		return false
@@ -247,12 +299,143 @@ func _spawn_dropped_item(instance: ItemInstance) -> bool:
 	_emit_drop_sound(dropped)
 	return true
 
+func _spawn_dropped_entity(instance: ItemInstance) -> bool:
+	if player == null:
+		return false
+	var scene := instance.definition.dropped_entity_scene
+	var entity := scene.instantiate() as Entity
+	if entity == null:
+		return false
+	var parent := player.get_parent()
+	if parent == null:
+		entity.queue_free()
+		return false
+	parent.add_child(entity)
+	var forward := -camera.global_transform.basis.z if camera != null else Vector3.FORWARD
+	forward.y = 0.0
+	if forward.length_squared() < 0.0001:
+		forward = Vector3.FORWARD
+	forward = forward.normalized()
+	var spawn := player.global_position + forward
+	entity.global_position = Vector3(
+		spawn.x,
+		_get_ground_level() + (entity.definition.eye_height if entity.definition != null else 0.0),
+		spawn.z
+	)
+	var corpse_data: Variant = instance.state.get("corpse", {})
+	entity.restore_corpse(corpse_data if corpse_data is Dictionary else {})
+	return true
+
 ## Dropped items make noise so nearby AI can investigate. The gain lets us reuse
 ## one drop definition for quiet and loud variants later.
 func _emit_drop_sound(dropped: WorldItem) -> void:
 	if drop_sound == null:
 		return
 	SoundManager.emit_sound(drop_sound, dropped, drop_gain_db)
+
+func _release_corpse() -> void:
+	if dragged_corpse == null:
+		return
+	var corpse := dragged_corpse
+	dragged_corpse = null
+	_corpse_drag_offset = Vector3.ZERO
+	if is_instance_valid(corpse) and corpse.definition != null:
+		corpse.global_position.y = _get_ground_level() + corpse.definition.eye_height
+	_set_heavy_drag(false)
+
+func _corpse_is_small(corpse: Entity) -> bool:
+	return corpse != null and corpse.definition != null and corpse.definition.corpse_pickup_enabled
+
+func _set_heavy_drag(active: bool) -> void:
+	if player != null and player.has_method("set_external_speed_multiplier"):
+		player.call("set_external_speed_multiplier", heavy_drag_speed_multiplier if active else 1.0)
+
+func _get_ground_level() -> float:
+	if player == null:
+		return 0.0
+	var eye_height: float = player.standing_eye_height
+	if player.has_method("get_eye_height"):
+		eye_height = float(player.call("get_eye_height"))
+	return player.global_position.y - eye_height
+
+func _update_corpse_drag() -> void:
+	if dragged_corpse == null or camera == null or player == null:
+		return
+	var forward := -camera.global_transform.basis.z
+	forward.y = 0.0
+	if forward.length_squared() < 0.0001:
+		return
+	forward = forward.normalized()
+	if _corpse_is_small(dragged_corpse):
+		dragged_corpse.global_position = camera.global_position + forward * hold_distance
+	else:
+		var cursor_point := _get_cursor_ground_point()
+		var target := Vector3(
+			cursor_point.x + _corpse_drag_offset.x,
+			_get_ground_level() + dragged_corpse.definition.eye_height,
+			cursor_point.z + _corpse_drag_offset.z
+		)
+		# Keep the corpse within the player's reach even if the cursor is aimed
+		# well beyond it. Measure horizontally because the corpse is ground-locked.
+		var from_player := Vector3(target.x - player.global_position.x, 0.0, target.z - player.global_position.z)
+		if from_player.length() > interaction_range:
+			from_player = from_player.normalized() * interaction_range
+			target.x = player.global_position.x + from_player.x
+			target.z = player.global_position.z + from_player.z
+		dragged_corpse.global_position = target
+
+func _get_cursor_ground_point() -> Vector3:
+	var ground := _get_ground_level()
+	if camera == null or player == null:
+		return Vector3(player.global_position.x if player != null else 0.0, ground, 0.0)
+	var from := camera.global_position
+	var forward := -camera.global_transform.basis.z
+	var flat := Vector3(forward.x, 0.0, forward.z)
+	if flat.length_squared() < 0.0001:
+		flat = Vector3.FORWARD
+	flat = flat.normalized()
+	if forward.y >= -0.001:
+		return Vector3(
+			player.global_position.x + flat.x * corpse_slide_distance,
+			ground,
+			player.global_position.z + flat.z * corpse_slide_distance
+		)
+	var query := PhysicsRayQueryParameters3D.create(from, from + forward * interaction_ray_length)
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.exclude = [player.get_rid()]
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var point: Vector3 = hit.get("position", from)
+		return Vector3(point.x, ground, point.z)
+	# No surface hit: intersect the cursor ray with the player's ground plane.
+	var distance := (ground - from.y) / forward.y
+	return Vector3(from.x + forward.x * distance, ground, from.z + forward.z * distance)
+
+func get_focused_corpse() -> Entity:
+	if camera == null or player == null:
+		return null
+	var from := camera.global_position
+	var to := from + -camera.global_transform.basis.z * interaction_ray_length
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = interaction_collision_mask
+	query.collide_with_areas = true
+	query.collide_with_bodies = true
+	query.exclude = [player.get_rid()]
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return null
+	var hit_position: Vector3 = hit.get("position", to)
+	if from.distance_to(hit_position) > interaction_range:
+		return null
+	var node := hit.get("collider") as Node
+	while node != null:
+		var entity := node as Entity
+		if entity != null:
+			return entity if entity.is_dead() else null
+		node = node.get_parent()
+	return null
 
 func _try_release() -> bool:
 	if held_item == null or not is_instance_valid(held_item):
@@ -269,11 +452,28 @@ func _release() -> void:
 	if is_instance_valid(held_item):
 		held_item.release_hold()
 	held_item = null
+	_set_heavy_drag(false)
 
 func _update_hold_position() -> void:
 	if not is_instance_valid(held_item):
 		return
-	held_item.global_position = _get_hold_position(held_item)
+	if held_item.is_heavy():
+		held_item.global_position = _get_heavy_hold_position(held_item)
+	else:
+		held_item.global_position = _get_hold_position(held_item)
+
+func _get_heavy_hold_position(source_item: WorldItem) -> Vector3:
+	if camera == null or player == null:
+		return Vector3.ZERO
+	var forward := -camera.global_transform.basis.z
+	forward.y = 0.0
+	if forward.length_squared() < 0.0001:
+		return source_item.global_position
+	forward = forward.normalized()
+	var extents := source_item.get_collision_extents()
+	var target := player.global_position + forward * hold_distance
+	target.y = _get_ground_level() + maxf(extents.y, 0.02) + hold_surface_clearance
+	return target
 
 func _get_hold_position(source_item: WorldItem = null) -> Vector3:
 	if camera == null or player == null:

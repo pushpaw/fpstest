@@ -6,6 +6,8 @@ extends Node3D
 
 enum DoorType { HINGED, SLIDING }
 
+const LOCKED_BARK := preload("res://bark/locked_bark.tres")
+
 @export var door_type: DoorType = DoorType.HINGED
 @export var panel_path: NodePath = ^"Panel"
 @export var hinge_path: NodePath = ^"Hinge"
@@ -16,6 +18,8 @@ enum DoorType { HINGED, SLIDING }
 @export var starts_locked: bool = false
 @export_range(0.1, 10.0, 0.1) var pick_lock_time: float = 1.5
 @export var display_name_key: StringName = &"interaction.door.name"
+## Optional override for the "*Locked*" bark line.
+@export var locked_bark: BarkLine
 
 @onready var panel: AnimatableBody3D = get_node_or_null(panel_path) as AnimatableBody3D
 @onready var hinge: Node3D = get_node_or_null(hinge_path) as Node3D
@@ -50,7 +54,10 @@ func can_toggle() -> bool:
 	return not is_locked and not _picking
 
 func toggle_open() -> bool:
-	if not can_toggle():
+	if is_locked:
+		_show_locked_feedback()
+		return false
+	if _picking:
 		return false
 	_open_target = _target_progress() < 0.5
 	_moving = true
@@ -88,6 +95,45 @@ func pick_lock() -> bool:
 	_pick_timer.timeout.connect(_finish_pick_lock)
 	_pick_timer.start()
 	return true
+
+func _show_locked_feedback() -> void:
+	BarkManager.emit_bark(self, locked_bark if locked_bark != null else LOCKED_BARK)
+
+func get_bark_anchor() -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	var best: Node3D
+	var best_distance := INF
+	for path in [^"Panel/DoorknobFront", ^"Panel/DoorknobBack"]:
+		var knob := get_node_or_null(path) as Node3D
+		if knob == null:
+			continue
+		if camera == null:
+			best = knob
+			break
+		var distance := camera.global_position.distance_squared_to(knob.global_position)
+		if distance < best_distance:
+			best_distance = distance
+			best = knob
+	if best != null:
+		return best.global_position + Vector3.UP * 0.22
+	if panel != null:
+		return panel.global_position + Vector3.UP * 0.5
+	return global_position + Vector3.UP
+
+func use_item(item: ItemInstance, _actor: Node3D) -> bool:
+	if item == null or item.definition == null:
+		return false
+	var is_matching_key := key_id != &"" and item.definition.key_id == key_id
+	var is_lockpick := item.definition.has_tag(&"lockpick")
+	if not is_matching_key and not is_lockpick:
+		if is_locked:
+			_show_locked_feedback()
+		return false
+	if is_locked:
+		return unlock()
+	if not is_fully_closed():
+		return false
+	return lock()
 
 func has_key(inventory: Inventory) -> bool:
 	if key_id == &"" or inventory == null:

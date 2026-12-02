@@ -118,6 +118,8 @@ func _get_inventory() -> Inventory:
 func _can_use() -> bool:
 	if _definition == null or _state == null or player == null:
 		return false
+	if equipment != null and equipment.is_stowed():
+		return false
 	if get_tree().paused:
 		return false
 	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
