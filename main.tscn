@@ -33,6 +33,7 @@
 [ext_resource type="Resource" path="res://items/instances/brass_key.tres" id="30_kq58d"]
 [ext_resource type="Script" uid="uid://c7mm5exrqew3l" path="res://environment/environment_visual.gd" id="32_jq2sk"]
 [ext_resource type="Script" uid="uid://cvjw20qvv3o34" path="res://environment/environment_zone.gd" id="33_jq2sk"]
+[ext_resource type="Resource" uid="uid://bienryfva5gh8" path="res://items/instances/big_box.tres" id="34_bigbox"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_0xm2m"]
 
@@ -609,6 +610,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.05, 0.3)
 can_pick_up = true
 item = ExtResource("24_qsp4k")
 interaction = ExtResource("11_ycdy4")
+
+[node name="BigBox" parent="WorldItems" unique_id=743180094 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.4, 4)
+item = ExtResource("34_bigbox")
 
 [node name="InventoryUI" type="CanvasLayer" parent="." unique_id=611621386]
 process_mode = 3

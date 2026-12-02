@@ -6,6 +6,7 @@ var _panel: PanelContainer
 var _label: Label
 
 func _ready() -> void:
+	add_to_group("gameplay_ui")
 	layer = 85
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_panel = PanelContainer.new()

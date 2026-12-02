@@ -51,5 +51,15 @@ func get_all() -> Array[Dictionary]:
 func get_count() -> int:
 	return _events.size()
 
+## Serialization hooks so the entity's memory can ride along with a future save.
+func get_save_data() -> Array[Dictionary]:
+	return get_all()
+
+func apply_save_data(events: Array) -> void:
+	_events.clear()
+	for event in events:
+		if event is Dictionary:
+			_events.append(event.duplicate())
+
 func clear() -> void:
 	_events.clear()

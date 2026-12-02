@@ -1,8 +1,11 @@
-[gd_resource type="Resource" script_class="Inventory" format=3]
+[gd_resource type="Resource" script_class="Inventory" format=3 uid="uid://wr01j2v6hna4"]
 
-[ext_resource type="Script" path="res://inventory/inventory.gd" id="1_inventory"]
+[ext_resource type="Script" uid="uid://dn5066m2jhbxf" path="res://items/item_instance.gd" id="1_ikbxt"]
+[ext_resource type="Script" uid="uid://c63dgaf5sny5v" path="res://inventory/inventory.gd" id="1_inventory"]
 [ext_resource type="Resource" path="res://items/instances/brown_box.tres" id="2_box"]
+[ext_resource type="Resource" path="res://items/instances/prototype_weapon.tres" id="3_k5hja"]
+[ext_resource type="Resource" uid="uid://dlac8j8vvmms8" path="res://items/instances/test_ammo_60.tres" id="4_422ci"]
 
 [resource]
 script = ExtResource("1_inventory")
-items = Array[ExtResource("2_box")]([ExtResource("2_box")])
+items = Array[ExtResource("1_ikbxt")]([ExtResource("2_box"), ExtResource("3_k5hja"), ExtResource("4_422ci")])

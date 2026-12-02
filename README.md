@@ -2,7 +2,8 @@
 
 A Godot 4.7.2 first-person 3D test project with a hand-built FPS controller,
 data-driven items/equipment, weapons, damage regions, conversation, sound events,
-doors, and a small priority-based NPC AI.
+doors, player health, and a small priority-based NPC AI that can turn hostile,
+use weapons, and fight back.
 
 ## Run
 
@@ -25,6 +26,7 @@ Godot will recreate the ignored `.godot/` directory on first open. The optional
 - F: stow/draw equipped weapon; Q: switch primary/secondary
 - R: reload; LMB: primary; RMB: secondary; V: melee
 - Z: hold/release world item or corpse; G: drop deployed equipment
+- Hold RMB while Z-holding: rotate the held item/corpse (mouse look suspended)
 - Red cube AI debug tool + LMB/RMB: capture/clear AI debug target
 
 ## Project context

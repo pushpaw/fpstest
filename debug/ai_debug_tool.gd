@@ -6,6 +6,7 @@ extends CanvasLayer
 const TOOL_TAG := &"ai_debug_tool"
 const MAX_MEMORY_ROWS := 8
 const MAX_STIMULUS_ROWS := 8
+const MAX_NOVELTY_ROWS := 8
 ## Text is expensive to rebuild every frame; 10 Hz is plenty for debug reading.
 const REFRESH_INTERVAL := 0.1
 
@@ -261,6 +262,31 @@ func _build_text(active: bool) -> String:
 		float(profile.get("memory_ttl", 0.0)),
 		int(profile.get("memory_capacity", 0)),
 	])
+	lines.append("Hostile: %s   target: %s   visible: %s" % [
+		"yes" if bool(snapshot.get("hostile", false)) else "no",
+		_escape(String(snapshot.get("hostile_target", ""))),
+		"yes" if bool(snapshot.get("hostile_visible", false)) else "no",
+	])
+	var weapon: Dictionary = snapshot.get("weapon", {})
+	if not weapon.is_empty():
+		lines.append("Weapon: %s   %.1fm   ammo %d / %d%s" % [
+			_escape(String(weapon.get("weapon", ""))),
+			float(weapon.get("range", 0.0)),
+			int(weapon.get("loaded", 0)),
+			int(weapon.get("reserve", 0)),
+			"   reloading" if bool(weapon.get("reloading", false)) else "",
+		])
+		lines.append("Skill: aim %.1f rad/s   error %.1f° (+%.1f°/m)   react %.1fs" % [
+			float(weapon.get("aim_speed", 0.0)),
+			float(weapon.get("aim_error_deg", 0.0)),
+			float(weapon.get("aim_error_per_meter_deg", 0.0)),
+			float(weapon.get("reaction_time", 0.0)),
+		])
+		lines.append("Fire rate: %.2fx   burst %d / %d" % [
+			float(weapon.get("fire_rate", 1.0)),
+			int(weapon.get("burst_remaining", 0)),
+			int(weapon.get("burst_shots", 0)),
+		])
 	lines.append("")
 	lines.append("[b]SHORT-TERM MEMORY[/b]  (%d / %d)" % [
 		int(snapshot.get("memory_count", 0)),
@@ -294,6 +320,20 @@ func _build_text(active: bool) -> String:
 			float(stimulus.get("strength", 0.0)),
 			float(stimulus.get("distance", 0.0)),
 			_escape(String(stimulus.get("source_name", ""))),
+		])
+	lines.append("")
+	var novelty: Array = snapshot.get("novelty", [])
+	lines.append("[b]NOVELTY[/b]  (%d)" % novelty.size())
+	if novelty.is_empty():
+		lines.append("  (none)")
+	for i in range(mini(novelty.size(), MAX_NOVELTY_ROWS)):
+		var record: Dictionary = novelty[i]
+		lines.append("  %-22s %.2f / %.2f  dist %.1fm  age %.1fs" % [
+			_escape(String(record.get("label", record.get("key", "")))),
+			float(record.get("current", 0.0)),
+			float(record.get("preset", 0.0)),
+			float(record.get("distance", 0.0)),
+			float(record.get("age", 0.0)),
 		])
 	lines.append("")
 	lines.append("[b]MOVEMENT[/b]")

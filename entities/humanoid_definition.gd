@@ -20,6 +20,7 @@ func _init() -> void:
 	# Start with values that match the player so a new humanoid feels familiar.
 	body_shape = BodyShape.CYLINDER
 	body_radius = 0.3
+	mass_kg = 80.0
 	eye_height = 1.5
 	headroom = 0.1
 	body_size = Vector3(0.6, 1.6, 0.6)

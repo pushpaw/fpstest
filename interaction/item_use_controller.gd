@@ -10,10 +10,10 @@ var _active: bool = false
 var _item: ItemInstance
 var _player: CharacterBody3D
 var _equipment: EquipmentComponent
-var _previous_stowed: bool = false
 var _prompt: Label
 
 func _ready() -> void:
+	add_to_group("gameplay_ui")
 	layer = 84
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("item_use_controller")
@@ -34,8 +34,7 @@ func begin(item: ItemInstance, player: CharacterBody3D = null) -> bool:
 	if _equipment == null:
 		return false
 	_item = item
-	_previous_stowed = _equipment.is_stowed()
-	_equipment.set_stowed(true)
+	_equipment.push_stow_state(&"item_use")
 	_active = true
 	_prompt.text = Localization.t(
 		"ui.item_use.prompt",
@@ -66,7 +65,7 @@ func _finish() -> void:
 	_item = null
 	_prompt.visible = false
 	if _equipment != null and is_instance_valid(_equipment):
-		_equipment.set_stowed(_previous_stowed)
+		_equipment.pop_stow_state(&"item_use")
 	_equipment = null
 	_player = null
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)

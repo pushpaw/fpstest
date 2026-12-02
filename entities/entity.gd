@@ -24,6 +24,7 @@ var ai_locked: bool = false
 @onready var inventory_component: InventoryComponent = get_node_or_null("InventoryComponent") as InventoryComponent
 
 var _ai: EntityAI
+var _ai_weapon: AIWeaponComponent
 var _bark_timer: Timer
 var _last_bark_index: int = -1
 var _rng := RandomNumberGenerator.new()
@@ -42,6 +43,7 @@ func _ready() -> void:
 	_setup_barks()
 	_setup_interaction()
 	_setup_ai()
+	_setup_ai_weapon()
 	_setup_footsteps()
 
 func _apply_definition() -> void:
@@ -257,7 +259,7 @@ func is_dead() -> bool:
 	return _dead
 
 ## Apply damage from combat, traps, scripts, etc. Returns the amount actually lost.
-func take_damage(amount: float) -> float:
+func take_damage(amount: float, attacker: Node = null) -> float:
 	if amount <= 0.0 or _dead:
 		return 0.0
 	var before := health
@@ -265,6 +267,7 @@ func take_damage(amount: float) -> float:
 	var applied := before - health
 	if applied > 0.0:
 		health_changed.emit(health, get_max_health())
+		_notify_attacked(attacker)
 		if health <= 0.0:
 			_die()
 	return applied
@@ -292,13 +295,23 @@ func set_health(value: float) -> void:
 	if health <= 0.0:
 		_die()
 
-func apply_region_damage(region, base_damage: float, hit_position: Vector3 = Vector3.ZERO) -> float:
+func apply_region_damage(region, base_damage: float, hit_position: Vector3 = Vector3.ZERO, attacker: Node = null) -> float:
 	if region == null or _dead or base_damage <= 0.0:
 		return 0.0
-	var applied := take_damage(base_damage * maxf(region.damage_multiplier, 0.0))
+	var applied := take_damage(base_damage * maxf(region.damage_multiplier, 0.0), attacker)
 	if applied > 0.0:
 		damage_region_hit.emit(region.region_id, applied, hit_position)
 	return applied
+
+## Combat damage carries the attacker so the AI can turn hostile toward whoever
+## hurt it. Non-Entity attackers are ignored safely.
+func _notify_attacked(attacker: Node) -> void:
+	if attacker == null or attacker == self or not is_instance_valid(attacker):
+		return
+	if not attacker is Node3D:
+		return
+	if _ai != null and _ai.has_method("notify_attacked"):
+		_ai.call("notify_attacked", attacker as Node3D)
 
 func _die() -> void:
 	if _dead:
@@ -321,6 +334,8 @@ func _mark_dead() -> void:
 func _shutdown_ai() -> void:
 	if _ai != null:
 		_ai.shutdown()
+	if _ai_weapon != null:
+		_ai_weapon.shutdown()
 
 func _shutdown_barks() -> void:
 	if _bark_timer != null:
@@ -463,6 +478,46 @@ func get_visual_size() -> float:
 		return maxf(definition.get_body_height(), 0.01)
 	return 0.1
 
+## Shape used when this entity is dragged like a held item. Death disables the
+## upright movement collider and swaps in the low corpse hitbox, so dragging has
+## to follow the fallen body's footprint instead of the old standing cylinder.
+func get_collision_shape_node() -> CollisionShape3D:
+	if _dead:
+		var corpse_collision := get_node_or_null("CorpseHitbox/Collision") as CollisionShape3D
+		if corpse_collision != null and corpse_collision.shape != null:
+			return corpse_collision
+	return get_node_or_null("Collision") as CollisionShape3D
+
+func get_collision_shape() -> Shape3D:
+	var collision := get_collision_shape_node()
+	return collision.shape if collision != null else null
+
+## Half-extents approximating the movement shape for hold/drag collision pushes.
+func get_collision_extents() -> Vector3:
+	var shape := get_collision_shape()
+	if shape is BoxShape3D:
+		return (shape as BoxShape3D).size * 0.5
+	if shape is CylinderShape3D:
+		var cylinder := shape as CylinderShape3D
+		return Vector3(cylinder.radius, cylinder.height * 0.5, cylinder.radius)
+	if shape is CapsuleShape3D:
+		var capsule := shape as CapsuleShape3D
+		return Vector3(capsule.radius, capsule.height * 0.5, capsule.radius)
+	if shape is SphereShape3D:
+		return Vector3.ONE * (shape as SphereShape3D).radius
+	return Vector3.ZERO
+
+## Explicit definition mass wins; otherwise derive from the upright movement
+## collider volume. Deliberately not the CorpseHitbox, so mass does not change
+## when the entity falls.
+func get_mass_kg() -> float:
+	if definition != null and definition.mass_kg > 0.0:
+		return definition.mass_kg
+	var collision := get_node_or_null("Collision") as CollisionShape3D
+	if collision == null:
+		return 0.0
+	return MassUtil.mass_from_shape(collision.shape)
+
 func get_albedo() -> float:
 	return clampf(definition.albedo, 0.0, 1.0) if definition != null else 0.5
 
@@ -540,6 +595,18 @@ func _setup_ai() -> void:
 		definition.gravity_scale
 	)
 	_ai = ai
+
+func _setup_ai_weapon() -> void:
+	if _ai == null:
+		return
+	# The controller pulls its weapon from this entity's inventory, so a corpse
+	# can still be looted for the gun and any remaining ammo.
+	var weapon := AIWeaponComponent.new()
+	weapon.name = "AIWeapon"
+	add_child(weapon)
+	weapon.setup(self, get_inventory(), definition.ai_profile)
+	_ai.set_weapon_controller(weapon)
+	_ai_weapon = weapon
 
 func _setup_footsteps() -> void:
 	if definition == null or definition.footstep_profile == null:

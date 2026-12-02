@@ -21,6 +21,9 @@ enum MovementMode { GROUNDED, FLYING, SWIMMING, STATIONARY }
 @export_range(0.0, 10.0, 0.01) var headroom: float = 0.1
 @export var body_size: Vector3 = Vector3(0.6, 1.6, 0.6)
 @export var body_offset: Vector3 = Vector3.ZERO
+## Explicit mass in kilograms. Zero derives it from the collision shape volume
+## at 0.5 g/cm^3 (500 kg/m^3).
+@export_range(0.0, 100000.0, 0.1) var mass_kg: float = 0.0
 @export_flags_3d_physics var collision_layer: int = 1
 @export_flags_3d_physics var collision_mask: int = 1
 

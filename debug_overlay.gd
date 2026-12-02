@@ -9,6 +9,7 @@ extends CanvasLayer
 @onready var player: CharacterBody3D = get_node_or_null(player_path)
 
 func _ready() -> void:
+	add_to_group("gameplay_ui")
 	visible = enabled
 	label.add_theme_font_size_override("font_size", 18)
 	label.add_theme_color_override("font_color", Color.WHITE)

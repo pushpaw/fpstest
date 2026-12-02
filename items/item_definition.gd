@@ -31,6 +31,9 @@ extends Resource
 ## Fallback cube size, used only when world_scene is null.
 @export_range(0.01, 10.0, 0.01) var world_size: float = 0.1
 @export var player_collidable: bool = false
+## Explicit mass in kilograms. Zero derives it from the world collision shape
+## volume at 0.5 g/cm^3 (500 kg/m^3).
+@export_range(0.0, 100000.0, 0.1) var mass_kg: float = 0.0
 
 @export_group("Visibility")
 ## Reflected-light coefficient used by perception illumination sampling.

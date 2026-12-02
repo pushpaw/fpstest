@@ -2,6 +2,10 @@ extends CharacterBody3D
 ## First-person player controller. We handle mouse look, WASD movement, jumping,
 ## crouching, and the input locks that dialogue/inventory use to take control.
 
+signal health_changed(health: float, max_health: float)
+signal damaged(amount: float, attacker: Node)
+signal died
+
 @export var max_speed: float = 5.0
 @export_range(0.1, 1.0, 0.01) var walk_speed_multiplier: float = 0.5
 @export var acceleration: float = 40.0
@@ -25,6 +29,7 @@ extends CharacterBody3D
 ## omit AI cameras and per-part damage regions.
 @export var player_body_scene: PackedScene = preload("res://entities/player_body.tscn")
 @export var show_player_body: bool = true
+@export_range(1.0, 10000.0, 1.0) var max_health: float = 100.0
 
 @onready var camera: Camera3D = $Camera
 @onready var collision: CollisionShape3D = $Collision
@@ -37,8 +42,15 @@ var _eye_height: float = 0.0
 var _ground_grace: float = 0.0
 var _shape: CylinderShape3D
 var _player_body: Node3D
+var _death_pivot: Node3D
+var _death_tween: Tween
+var health: float = 0.0
+var _dead: bool = false
 var input_locked: bool = false
 var crouch_locked: bool = false
+## Set by the interactor while RMB is rotating a held item/corpse, so mouse
+## motion turns the object instead of the camera.
+var mouse_look_locked: bool = false
 var external_speed_multiplier: float = 1.0
 
 func _ready() -> void:
@@ -47,15 +59,28 @@ func _ready() -> void:
 	add_to_group("perception_targets")
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	_shape = collision.shape as CylinderShape3D
+	health = max_health
 	_eye_height = standing_eye_height
 	camera.position = Vector3(0.0, 0.0, -camera_forward_offset)
 	_apply_crouch_shape()
 	_setup_player_body()
 
 func set_input_locked(locked: bool) -> void:
+	# Death is a terminal lock: late close/deferred callbacks must not unlock us.
+	if _dead and not locked:
+		return
 	input_locked = locked
+	if locked and not _dead:
+		mouse_look_locked = false
+
+func set_mouse_look_locked(locked: bool) -> void:
+	if _dead and not locked:
+		return
+	mouse_look_locked = locked
 
 func set_crouch_locked(locked: bool) -> void:
+	if _dead and not locked:
+		return
 	crouch_locked = locked
 
 func is_input_locked() -> bool:
@@ -69,6 +94,98 @@ func get_crouch_amount() -> float:
 
 func get_eye_height() -> float:
 	return _eye_height
+
+func get_health() -> float:
+	return health
+
+func get_max_health() -> float:
+	return max_health
+
+func is_alive() -> bool:
+	return not _dead and health > 0.0
+
+func is_dead() -> bool:
+	return _dead
+
+## Combat damage entry point. The attacker is accepted for parity with Entity so
+## AI, traps, and scripted damage can all use the same call shape.
+func take_damage(amount: float, attacker: Node = null) -> float:
+	if amount <= 0.0 or _dead:
+		return 0.0
+	var before := health
+	health = maxf(health - amount, 0.0)
+	var applied := before - health
+	if applied > 0.0:
+		health_changed.emit(health, max_health)
+		damaged.emit(applied, attacker)
+		if health <= 0.0:
+			_die()
+	return applied
+
+func heal(amount: float) -> float:
+	if amount <= 0.0 or _dead or health <= 0.0:
+		return 0.0
+	var before := health
+	health = minf(health + amount, max_health)
+	var applied := health - before
+	if applied > 0.0:
+		health_changed.emit(health, max_health)
+	return applied
+
+func set_health(value: float) -> void:
+	if _dead:
+		return
+	var clamped := clampf(value, 0.0, max_health)
+	if is_equal_approx(clamped, health):
+		return
+	health = clamped
+	health_changed.emit(health, max_health)
+	if health <= 0.0:
+		_die()
+
+## The player body has one body-wide DamageRegion, so the multiplier only matters
+## if that scene changes later. Keeping the method makes the player work with the
+## same hitscan/region lookup as NPCs.
+func apply_region_damage(region, base_damage: float, _hit_position: Vector3 = Vector3.ZERO, attacker: Node = null) -> float:
+	if region == null:
+		return 0.0
+	return take_damage(base_damage * maxf(region.damage_multiplier, 0.0), attacker)
+
+func _die() -> void:
+	if _dead:
+		return
+	_dead = true
+	health = 0.0
+	velocity = Vector3.ZERO
+	input_locked = true
+	crouch_locked = true
+	mouse_look_locked = true
+	_apply_death_pose()
+	died.emit()
+
+## Mirror the NPC death pose: rotate the visual body and camera 90 degrees to the
+## right around a foot-level pivot. The camera keeps its current local transform
+## until the pivot rotates it with the body. No respawn is wired yet.
+func _apply_death_pose() -> void:
+	if _death_pivot != null:
+		return
+	var has_body := _player_body != null and is_instance_valid(_player_body)
+	var has_camera := camera != null and is_instance_valid(camera)
+	if not has_body and not has_camera:
+		return
+	_death_pivot = Node3D.new()
+	_death_pivot.name = "DeathPivot"
+	_death_pivot.position = Vector3(0.0, -_eye_height, 0.0)
+	add_child(_death_pivot)
+	if has_body:
+		_player_body.reparent(_death_pivot, true)
+		_player_body.position = Vector3.ZERO
+	if has_camera:
+		camera.reparent(_death_pivot, true)
+	_death_tween = create_tween()
+	_death_tween.tween_property(_death_pivot, "rotation:z", -PI * 0.5, 0.6)
+	_death_tween.set_trans(Tween.TRANS_CUBIC)
+	_death_tween.set_ease(Tween.EASE_OUT)
 
 func get_perception_tags() -> Array[StringName]:
 	return [&"humanoid", &"player"]
@@ -96,7 +213,7 @@ func get_illumination_points() -> Array[Vector3]:
 func _unhandled_input(event: InputEvent) -> void:
 	if input_locked:
 		return
-	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and not mouse_look_locked and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity, -PI / 2.0 + 0.01, PI / 2.0 - 0.01)
 		camera.rotation.x = _pitch
@@ -105,6 +222,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 func _physics_process(delta: float) -> void:
+	if _dead:
+		# Keep falling to the floor, but no locomotion or crouch updates once dead.
+		if not is_on_floor():
+			velocity.y -= gravity * delta
+		velocity.x = 0.0
+		velocity.z = 0.0
+		move_and_slide()
+		return
 	# A tiny grace window keeps us "grounded" for a moment after stepping off a
 	# ledge, which makes jumping and crouch checks feel less twitchy.
 	if is_on_floor():
@@ -201,7 +326,7 @@ func _setup_player_body() -> void:
 	_update_player_body()
 
 func _update_player_body() -> void:
-	if _player_body == null or not is_instance_valid(_player_body):
+	if _dead or _player_body == null or not is_instance_valid(_player_body):
 		return
 	var scale_factor := maxf(_eye_height / 1.5, 0.1)
 	_player_body.position = Vector3(0.0, -_eye_height, 0.0)

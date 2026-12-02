@@ -2,7 +2,11 @@
 
 ## Editing
 
-- Use the repository edit/write tools for text changes.
+- Use the Godot MCP tools for project changes (scenes, nodes, scripts, resources,
+  project settings, autoloads, input maps, signals). Do not hand-edit `.tscn`,
+  `.tres`, `.gd`, or `project.godot` unless MCP cannot do the job.
+- Use the repository edit/write tools for docs and other plain text. If a direct
+  project-file edit is unavoidable, call it out explicitly.
 - Do **not** use Python for file edits.
 - Prefer targeted edits over whole-file rewrites unless a rewrite is genuinely
   clearer.

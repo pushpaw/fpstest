@@ -5,6 +5,11 @@ extends Node
 
 signal target_sighted(target: Node3D)
 signal target_visible(target: Node3D)
+## Fired every scan for each target still in view. Novelty uses these continuous
+## samples to accumulate closeness-based familiarity, not just new sightings.
+signal target_seen(target: Node3D, distance: float)
+## A sound that passed the hearing checks. Carries the distance for novelty.
+signal stimulus_heard(event: SoundEvent, distance: float)
 
 ## Layer 1 is actors/walls and layer 2 is world items. The LOS ray stops at the
 ## first thing it hits.
@@ -84,9 +89,17 @@ func _on_sound_perceived(event: SoundEvent, perceived_db: float, occluded: bool)
 	_recent_stimuli.append(remembered.duplicate())
 	while _recent_stimuli.size() > MAX_RECENT_STIMULI:
 		_recent_stimuli.pop_front()
+	stimulus_heard.emit(event, distance)
 
 func get_visible_count() -> int:
 	return _visible_last_scan.size()
+
+## Whether a target was visible on the most recent scan. Useful between scans so
+## combat does not flicker on and off with the perception timer.
+func is_visible(target: Node3D) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	return _visible_last_scan.has(target.get_instance_id())
 
 ## Recent sounds we actually heard, filtered to the same TTL as memory.
 func get_recent_stimuli() -> Array[Dictionary]:
@@ -111,8 +124,10 @@ func _scan_sight(now: float) -> void:
 			continue
 		var target_id := target.get_instance_id()
 		current_visible[target_id] = true
+		var distance := _sight_origin().distance_to(target.global_position)
 		# Fear reactions can use every visible scan, not just new acquisitions.
 		target_visible.emit(target)
+		target_seen.emit(target, distance)
 		var last_seen := float(_sight_times.get(target_id, -INF))
 		# Record on acquisition, then throttle refreshes so we do not spam memory.
 		if now - last_seen < _profile.sight_refresh_interval:
@@ -154,6 +169,16 @@ func _target_visual_size(target: Node3D) -> float:
 	if target.has_method("get_visual_size"):
 		return maxf(float(target.call("get_visual_size")), 0.01)
 	return 0.1
+
+## Same eye point _can_see uses, exposed so exposure distance matches sight.
+func _sight_origin() -> Vector3:
+	if _body != null and _body.has_method("get_npc_camera"):
+		var camera := _body.call("get_npc_camera") as Camera3D
+		if camera != null:
+			return camera.global_position
+	if _body != null:
+		return _body.global_position + Vector3.UP * 0.1
+	return Vector3.ZERO
 
 func _can_see(target: Node3D) -> bool:
 	var eye := _body.global_position + Vector3.UP * 0.1

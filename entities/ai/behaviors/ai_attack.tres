@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="AIAttackBehavior" format=3 uid="uid://debkt0vyhtdy1"]
+
+[ext_resource type="Script" uid="uid://bosgpyr3ede5l" path="res://entities/ai/ai_attack_behavior.gd" id="1_a6y8o"]
+
+[resource]
+script = ExtResource("1_a6y8o")
+id = &"attack"

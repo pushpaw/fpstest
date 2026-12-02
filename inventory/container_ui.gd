@@ -12,6 +12,7 @@ var _actor: Node3D
 var _player_inventory: Inventory
 
 func _ready() -> void:
+	add_to_group("gameplay_ui")
 	layer = 86
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("container_ui")

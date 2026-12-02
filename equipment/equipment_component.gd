@@ -18,6 +18,10 @@ var primary: ItemInstance
 var secondary: ItemInstance
 var deployed_slot: int = Slot.PRIMARY
 var stowed: bool = false
+## Systems that currently require the weapon to be stowed (item use, Z hold).
+## The stow value from before the first request is restored when the last leaves.
+var _stow_requests: Dictionary = {}
+var _stowed_before_requests: bool = false
 
 func _ready() -> void:
 	if inventory_component != null:
@@ -100,6 +104,27 @@ func set_stowed(value: bool) -> void:
 
 func toggle_stowed() -> void:
 	set_stowed(not stowed)
+
+## Ask for the weapon to stay stowed while a temporary mode is active. Multiple
+## systems can hold the same state; the pre-request value returns after the last
+## one releases. This replaces each caller saving and restoring stowed itself.
+func push_stow_state(reason: StringName) -> void:
+	if reason.is_empty() or _stow_requests.has(reason):
+		return
+	if _stow_requests.is_empty():
+		_stowed_before_requests = stowed
+	_stow_requests[reason] = true
+	set_stowed(true)
+
+func pop_stow_state(reason: StringName) -> void:
+	if not _stow_requests.has(reason):
+		return
+	_stow_requests.erase(reason)
+	if _stow_requests.is_empty():
+		set_stowed(_stowed_before_requests)
+
+func has_stow_state(reason: StringName) -> bool:
+	return _stow_requests.has(reason)
 
 func get_deployed_item() -> ItemInstance:
 	return get_slot(deployed_slot)

@@ -232,6 +232,13 @@ func get_collision_shape() -> Shape3D:
 		return null
 	return collision.shape
 
+## Explicit definition mass wins; otherwise derive it from the world collision
+## shape volume.
+func get_mass_kg() -> float:
+	if item != null and item.definition != null and item.definition.mass_kg > 0.0:
+		return item.definition.mass_kg
+	return MassUtil.mass_from_shape(get_collision_shape())
+
 ## Probe a thin slab just above our top. If another item is there, we are part of
 ## a stack and should not be removed (picked up/dropped) out from under it.
 func get_stacked_item() -> WorldItem:

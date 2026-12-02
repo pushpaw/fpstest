@@ -27,6 +27,7 @@ var _definition: WeaponDefinition
 var _state: WeaponState
 var _time: float = 0.0
 var _last_empty_time: float = -INF
+var _exclude_rids: Array[RID] = []
 
 func _ready() -> void:
 	_ensure_action(&"reload", KEY_R)
@@ -192,7 +193,7 @@ func _fire_hitscan(attack: WeaponAttack) -> void:
 			var region_normal: Vector3 = region_hit.get("normal", Vector3.UP)
 			var region_entity := region.get_entity()
 			if region_entity != null:
-				region_entity.apply_region_damage(region, attack.damage, region_point)
+				region_entity.apply_region_damage(region, attack.damage, region_point, player)
 			_spawn_impact(region_point, region_normal, false)
 			continue
 		if world_hit.is_empty():
@@ -202,14 +203,14 @@ func _fire_hitscan(attack: WeaponAttack) -> void:
 		var entity := _find_entity(world_hit.get("collider") as Node)
 		_spawn_impact(point, normal, entity == null)
 		if entity != null:
-			entity.take_damage(attack.damage)
+			entity.take_damage(attack.damage, player)
 
 func _raycast_world(from: Vector3, to: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from, to)
 	query.collision_mask = hit_collision_mask
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
-	query.exclude = [player.get_rid()]
+	query.exclude = _get_exclude_rids()
 	return camera.get_world_3d().direct_space_state.intersect_ray(query)
 
 func _raycast_damage_regions(from: Vector3, to: Vector3) -> Dictionary:
@@ -217,7 +218,7 @@ func _raycast_damage_regions(from: Vector3, to: Vector3) -> Dictionary:
 	query.collision_mask = hitbox_collision_mask
 	query.collide_with_areas = true
 	query.collide_with_bodies = false
-	query.exclude = [player.get_rid()]
+	query.exclude = _get_exclude_rids()
 	return camera.get_world_3d().direct_space_state.intersect_ray(query)
 
 func _get_damage_region(collider: Variant) -> DamageRegion:
@@ -258,7 +259,7 @@ func _perform_melee(attack: WeaponAttack) -> void:
 	region_query.collision_mask = hitbox_collision_mask
 	region_query.collide_with_areas = true
 	region_query.collide_with_bodies = false
-	region_query.exclude = [player.get_rid()]
+	region_query.exclude = _get_exclude_rids()
 	region_query.margin = 0.0
 	region_query.transform = Transform3D(Basis(Vector3.UP, yaw), center)
 	var region := _select_melee_region(
@@ -268,7 +269,7 @@ func _perform_melee(attack: WeaponAttack) -> void:
 	if region != null:
 		var region_entity := region.get_entity()
 		if region_entity != null:
-			region_entity.apply_region_damage(region, attack.damage, region.global_position)
+			region_entity.apply_region_damage(region, attack.damage, region.global_position, player)
 			_spawn_impact(region.global_position, -forward, false)
 			return
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -276,14 +277,14 @@ func _perform_melee(attack: WeaponAttack) -> void:
 	query.collision_mask = hit_collision_mask
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
-	query.exclude = [player.get_rid()]
+	query.exclude = _get_exclude_rids()
 	query.margin = 0.0
 	query.transform = Transform3D(Basis(Vector3.UP, yaw), center)
 	var results := player.get_world_3d().direct_space_state.intersect_shape(query, 8)
 	for result in results:
 		var entity := _find_entity(result.get("collider") as Node)
 		if entity != null:
-			entity.take_damage(attack.damage)
+			entity.take_damage(attack.damage, player)
 			var hit_height := maxf(entity.get_visual_size() * 0.5, 0.1)
 			_spawn_impact(entity.global_position + Vector3.UP * hit_height, -forward, false)
 			break
@@ -371,6 +372,14 @@ func _find_entity(node: Node) -> Entity:
 			return entity
 		current = current.get_parent()
 	return null
+
+func _get_exclude_rids() -> Array[RID]:
+	if _exclude_rids.is_empty() and player != null:
+		if player is CollisionObject3D:
+			_exclude_rids.append((player as CollisionObject3D).get_rid())
+		for child in player.find_children("*", "CollisionObject3D", true, false):
+			_exclude_rids.append((child as CollisionObject3D).get_rid())
+	return _exclude_rids
 
 func _ensure_action(action: StringName, keycode: Key) -> void:
 	if InputMap.has_action(action):

@@ -28,6 +28,7 @@ func _ready() -> void:
 	# Inventory should still work while paused, so it does not inherit pause.
 	process_mode = PROCESS_MODE_ALWAYS
 	add_to_group("inventory_ui")
+	add_to_group("gameplay_ui")
 	Localization.language_changed.connect(_on_language_changed)
 	root.visible = false
 	if inventory_component != null:
@@ -60,6 +61,9 @@ func _ready() -> void:
 	_refresh_text()
 
 func _input(event: InputEvent) -> void:
+	# Death is terminal: no inventory toggling while the death screen is active.
+	if player != null and player.has_method("is_dead") and bool(player.call("is_dead")):
+		return
 	# Dialogue and corpse containers own the keyboard while they are open.
 	var conversation_manager := get_node_or_null("/root/ConversationManager")
 	if conversation_manager != null and conversation_manager.is_open():

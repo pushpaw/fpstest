@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="ItemInstance" format=3 uid="uid://bienryfva5gh8"]
+
+[ext_resource type="Resource" path="res://items/definitions/big_box.tres" id="1_definition"]
+[ext_resource type="Script" uid="uid://dn5066m2jhbxf" path="res://items/item_instance.gd" id="2_instance"]
+
+[resource]
+script = ExtResource("2_instance")
+definition = ExtResource("1_definition")

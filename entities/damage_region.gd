@@ -15,8 +15,19 @@ func get_entity() -> Entity:
 		node = node.get_parent()
 	return null
 
-func apply_damage(base_damage: float) -> float:
-	var entity := get_entity()
-	if entity == null:
+## Any ancestor that opts into region damage, not just Entity bodies. This lets
+## the player (a CharacterBody3D, not an Entity) share the same hitbox pipeline.
+func get_damageable() -> Node3D:
+	var node := get_parent()
+	while node != null:
+		var target := node as Node3D
+		if target != null and target.has_method("apply_region_damage"):
+			return target
+		node = node.get_parent()
+	return null
+
+func apply_damage(base_damage: float, attacker: Node = null) -> float:
+	var target := get_damageable()
+	if target == null:
 		return 0.0
-	return entity.apply_region_damage(self, base_damage, global_position)
+	return float(target.call("apply_region_damage", self, base_damage, global_position, attacker))

@@ -6,6 +6,20 @@ extends Node
 const WORLD_ITEM_SCENE := preload("res://items/world_item.tscn")
 const PICK_UP_INTERACTION := preload("res://interaction/pick_up_interaction.tres")
 const DEFAULT_DROP_SOUND := preload("res://sound/definitions/item_drop.tres")
+const Z_HOLD_STOW_REASON := &"z_hold"
+## Rotation is split into small steps so a blocked corner halts at the last
+## collision-free angle instead of rejecting a whole mouse-motion event.
+const MAX_ROTATE_STEP_RADIANS := 0.035
+## Probe rotation slightly above the floor so a resting contact does not block
+## every attempt; walls and other tall obstacles are still detected.
+const ROTATE_TEST_LIFT := 0.03
+## Cap on the wall-clock delta between mouse-motion events used for the speed
+## limit, so a long pause cannot produce a large rotation burst.
+const MAX_ROTATE_INPUT_DT := 0.05
+## Ground drags advance in small overlap-tested steps so they cannot tunnel
+## through other items and are not left behind when a target is blocked.
+const GROUND_DRAG_STEP := 0.1
+const MAX_GROUND_DRAG_STEPS := 10
 
 ## Maximum camera-to-target distance for E interactions and Z grabs.
 @export var interaction_range: float = 1.0
@@ -14,8 +28,18 @@ const DEFAULT_DROP_SOUND := preload("res://sound/definitions/item_drop.tres")
 @export var max_interaction_angle_degrees: float = 10.0
 @export var hold_distance: float = 0.6
 @export var hold_surface_clearance: float = 0.05
-@export var heavy_drag_speed_multiplier: float = 0.125
-@export var corpse_slide_distance: float = 0.9
+## Radians of held-object yaw per pixel of horizontal mouse motion.
+@export var rotate_sensitivity: float = 0.005
+## Yaw speed for a light object, in radians per second.
+@export var rotate_base_speed_rad_per_sec: float = 6.0
+## Objects at or below this mass use the base speed; heavier objects scale down.
+@export var rotate_reference_mass_kg: float = 20.0
+## Curvature of the mass speed falloff. 1.0 is inverse-linear.
+@export var rotate_mass_speed_exponent: float = 0.75
+## Lower bound so very heavy objects still rotate, just very slowly.
+@export var rotate_min_mass_speed_factor: float = 0.05
+@export var heavy_drag_speed_multiplier: float = 0.2
+@export var drag_slide_distance: float = 0.9
 @export_flags_3d_physics var hold_collision_mask: int = 3
 @export var hold_action: StringName = &"hold"
 @export var prevent_illegal_drop: bool = true
@@ -39,11 +63,14 @@ const DEFAULT_DROP_SOUND := preload("res://sound/definitions/item_drop.tres")
 
 var held_item: WorldItem
 var dragged_corpse: Entity
-var _corpse_drag_offset: Vector3
+var _drag_offset: Vector3
 var _hold_query: PhysicsShapeQueryParameters3D
 var _focused_interaction_distance: float = 0.0
 var _interact_holding: bool = false
 var _interact_hold_time: float = 0.0
+var _z_hold_stowed: bool = false
+var _rotation_look_locked: bool = false
+var _last_rotate_input_time: float = 0.0
 var _menu_component: InteractionComponent
 var _menu_actions: Array[Interaction] = []
 
@@ -53,12 +80,14 @@ func _ready() -> void:
 	_ensure_action(stow_action, KEY_F)
 
 func _physics_process(delta: float) -> void:
+	_update_rotation_lock()
 	# Dialogue, inventory, and pause all lock player input; do not fight them.
 	if player != null and player.has_method("is_input_locked") and player.is_input_locked():
 		_close_menu()
 		_release_corpse()
 		if held_item != null and held_item.is_heavy():
 			_set_heavy_drag(false)
+		_sync_z_hold_stow()
 		return
 	if InteractionMenu.is_open():
 		if _menu_component == null or not is_instance_valid(_menu_component) or _find_focused_interaction_component() != _menu_component:
@@ -79,16 +108,19 @@ func _physics_process(delta: float) -> void:
 			_release_corpse()
 	elif Input.is_action_just_pressed(hold_action):
 		_try_grab()
+	_sync_z_hold_stow()
 	_handle_interact_input(delta)
 	if Input.is_action_just_pressed(drop_action):
 		_try_drop()
 	if Input.is_action_just_pressed(quick_switch_action):
 		_try_quick_switch()
-	if Input.is_action_just_pressed(stow_action) and not ItemUseController.is_active():
+	if Input.is_action_just_pressed(stow_action) and not ItemUseController.is_active() and not _z_hold_stowed:
 		if equipment_component != null:
 			equipment_component.toggle_stowed()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _handle_rotate_input(event):
+		return
 	if not InteractionMenu.is_open():
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -152,6 +184,21 @@ func _close_menu() -> void:
 	_menu_component = null
 	_menu_actions.clear()
 
+## Drop every transient hand/interaction state when the player dies. The death
+## screen calls this before applying the terminal input lock.
+func clear_for_death() -> void:
+	_close_menu()
+	_release_corpse()
+	if held_item != null:
+		if is_instance_valid(held_item):
+			held_item.release_hold()
+		held_item = null
+	_drag_offset = Vector3.ZERO
+	_interact_holding = false
+	_interact_hold_time = 0.0
+	_set_heavy_drag(false)
+	_sync_z_hold_stow()
+
 func _execute_action(component: InteractionComponent, action: Interaction) -> void:
 	if component == null or action == null:
 		return
@@ -176,6 +223,7 @@ func _try_grab() -> void:
 		held_item = item
 		if held_item.is_heavy():
 			_set_heavy_drag(true)
+			_drag_offset = _capture_drag_offset(held_item)
 		_update_hold_position()
 		return
 	var corpse := get_focused_corpse()
@@ -183,13 +231,20 @@ func _try_grab() -> void:
 		dragged_corpse = corpse
 		if not _corpse_is_small(corpse):
 			_set_heavy_drag(true)
-			var cursor_point := _get_cursor_ground_point()
-			_corpse_drag_offset = Vector3(
-				corpse.global_position.x - cursor_point.x,
-				0.0,
-				corpse.global_position.z - cursor_point.z
-			)
+			_drag_offset = _capture_drag_offset(corpse)
 		_update_corpse_drag()
+
+## Remember where the body was relative to the cursor at grab time, so dragging
+## does not snap the object origin onto the cursor.
+func _capture_drag_offset(source: Node3D) -> Vector3:
+	if source == null:
+		return Vector3.ZERO
+	var cursor_point := _get_cursor_ground_point()
+	return Vector3(
+		source.global_position.x - cursor_point.x,
+		0.0,
+		source.global_position.z - cursor_point.z
+	)
 
 
 
@@ -235,9 +290,11 @@ func _find_focused_interaction_component() -> InteractionComponent:
 
 func get_focused_interaction_target() -> Node3D:
 	var component := _find_focused_interaction_component()
-	if component == null:
-		return null
-	return component.get_target() as Node3D
+	if component != null:
+		return component.get_target() as Node3D
+	# Z-grabbable world items without an InteractionComponent still read as
+	# focused targets, so the debug overlay can name and measure them.
+	return get_focused_item(true)
 
 func get_focused_interaction_distance() -> float:
 	return _focused_interaction_distance
@@ -338,7 +395,7 @@ func _release_corpse() -> void:
 		return
 	var corpse := dragged_corpse
 	dragged_corpse = null
-	_corpse_drag_offset = Vector3.ZERO
+	_drag_offset = Vector3.ZERO
 	if is_instance_valid(corpse) and corpse.definition != null:
 		corpse.global_position.y = _get_ground_level() + corpse.definition.eye_height
 	_set_heavy_drag(false)
@@ -349,6 +406,149 @@ func _corpse_is_small(corpse: Entity) -> bool:
 func _set_heavy_drag(active: bool) -> void:
 	if player != null and player.has_method("set_external_speed_multiplier"):
 		player.call("set_external_speed_multiplier", heavy_drag_speed_multiplier if active else 1.0)
+
+## Z-grabbing anything stows the weapon for the whole hold. The shared equipment
+## stow stack restores whatever state was active before the grab, including when
+## item-use targeting is also holding the weapon stowed.
+func _sync_z_hold_stow() -> void:
+	var active := held_item != null or dragged_corpse != null
+	if active == _z_hold_stowed:
+		return
+	_z_hold_stowed = active
+	if equipment_component == null:
+		return
+	if active:
+		equipment_component.push_stow_state(Z_HOLD_STOW_REASON)
+	else:
+		equipment_component.pop_stow_state(Z_HOLD_STOW_REASON)
+
+func _can_rotate_held() -> bool:
+	if held_item == null and dragged_corpse == null:
+		return false
+	if player == null or get_tree().paused or InteractionMenu.is_open():
+		return false
+	if player.has_method("is_input_locked") and player.is_input_locked():
+		return false
+	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		return false
+	return not ItemUseController.is_active()
+
+## Keep the camera still while RMB is the rotate control. The player checks this
+## flag before applying mouse look.
+func _update_rotation_lock() -> void:
+	var rotating := _can_rotate_held() and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if rotating == _rotation_look_locked:
+		return
+	_rotation_look_locked = rotating
+	if player != null and player.has_method("set_mouse_look_locked"):
+		player.call("set_mouse_look_locked", rotating)
+
+func _handle_rotate_input(event: InputEvent) -> bool:
+	if not _can_rotate_held():
+		return false
+	# Own RMB while holding so secondary fire/debug handlers cannot also react.
+	if event is InputEventMouseButton:
+		var mouse_event := event as InputEventMouseButton
+		if mouse_event.button_index != MOUSE_BUTTON_RIGHT:
+			return false
+		_last_rotate_input_time = _now_seconds()
+		_update_rotation_lock()
+		get_viewport().set_input_as_handled()
+		return true
+	if not event is InputEventMouseMotion:
+		return false
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		return false
+	var motion := event as InputEventMouseMotion
+	var now := _now_seconds()
+	var dt := clampf(now - _last_rotate_input_time, 0.0, MAX_ROTATE_INPUT_DT)
+	_last_rotate_input_time = now
+	var source := _get_held_source()
+	if source == null:
+		return true
+	var max_step := _get_max_rotation_speed(source) * dt
+	var desired := -motion.relative.x * rotate_sensitivity
+	_try_rotate_held(clampf(desired, -max_step, max_step))
+	get_viewport().set_input_as_handled()
+	return true
+
+func _try_rotate_held(delta_yaw: float) -> void:
+	var source := _get_held_source()
+	if source == null or not is_instance_valid(source):
+		return
+	# Large corpses and heavy items are dragged by an offset point captured at
+	# grab time. Rotate around that same point and rotate the stored offset with
+	# the body so the point stays stable. Other held items pivot at origin.
+	var uses_drag_offset := false
+	if dragged_corpse != null and source == dragged_corpse and not _corpse_is_small(dragged_corpse):
+		uses_drag_offset = true
+	elif held_item != null and source == held_item and held_item.is_heavy():
+		uses_drag_offset = true
+	var pivot_offset := Vector3.ZERO
+	if uses_drag_offset:
+		pivot_offset = Vector3(_drag_offset.x, 0.0, _drag_offset.z)
+	var rotated_offset := _try_rotate_source(source, delta_yaw, pivot_offset)
+	if uses_drag_offset:
+		_drag_offset = Vector3(rotated_offset.x, 0.0, rotated_offset.z)
+
+func _get_held_source() -> Node3D:
+	if held_item != null:
+		return held_item
+	return dragged_corpse
+
+func _now_seconds() -> float:
+	return Time.get_ticks_usec() / 1000000.0
+
+## Mass-limited yaw speed. Explicit masses (humanoids, heavy world objects)
+## scale the speed down; objects without a mass use the 0.5 g/cm^3 estimate.
+func _get_max_rotation_speed(source: Node3D) -> float:
+	var base_speed := maxf(rotate_base_speed_rad_per_sec, 0.0)
+	if source == null or not source.has_method("get_mass_kg"):
+		return base_speed
+	var mass := maxf(float(source.call("get_mass_kg")), 0.0)
+	var reference := maxf(rotate_reference_mass_kg, 0.01)
+	if mass <= 0.0 or mass <= reference:
+		return base_speed
+	var factor := clampf(reference / mass, rotate_min_mass_speed_factor, 1.0)
+	factor = pow(factor, maxf(rotate_mass_speed_exponent, 0.01))
+	return base_speed * factor
+
+## Apply yaw in small steps and stop at the last angle that does not overlap
+## world geometry, mirroring how the movement resolver stops at obstacles.
+## `pivot_offset` is the body-local drag point measured from the origin; zero
+## means a normal origin pivot. Returns the rotated offset.
+func _try_rotate_source(source: Node3D, delta_yaw: float, pivot_offset: Vector3 = Vector3.ZERO) -> Vector3:
+	if source == null or not is_instance_valid(source) or is_zero_approx(delta_yaw):
+		return pivot_offset
+	var step_count := maxi(1, ceili(absf(delta_yaw) / MAX_ROTATE_STEP_RADIANS))
+	var step := delta_yaw / float(step_count)
+	var offset := pivot_offset
+	var pivot := source.global_position - Vector3(offset.x, 0.0, offset.z)
+	for i in step_count:
+		var previous := source.global_transform
+		var previous_offset := offset
+		var step_basis := Basis(Vector3.UP, step)
+		offset = step_basis * offset
+		source.global_transform = Transform3D(
+			step_basis * previous.basis,
+			pivot + step_basis * (previous.origin - pivot)
+		)
+		if _source_overlaps_world(source):
+			source.global_transform = previous
+			offset = previous_offset
+			break
+	return offset
+
+func _source_overlaps_world(source: Node3D) -> bool:
+	var info := _build_hold_query(source)
+	if info.is_empty():
+		return false
+	var shape_basis: Basis = info["basis"]
+	var shape_offset: Vector3 = info["offset"]
+	var space: PhysicsDirectSpaceState3D = info["space"]
+	var center := source.global_position + shape_offset + Vector3.UP * ROTATE_TEST_LIFT
+	_hold_query.transform = Transform3D(shape_basis, center)
+	return not space.get_rest_info(_hold_query).is_empty()
 
 func _get_ground_level() -> float:
 	if player == null:
@@ -367,22 +567,56 @@ func _update_corpse_drag() -> void:
 		return
 	forward = forward.normalized()
 	if _corpse_is_small(dragged_corpse):
-		dragged_corpse.global_position = camera.global_position + forward * hold_distance
+		var small_target := camera.global_position + forward * hold_distance
+		if _target_overlaps_world_object(dragged_corpse, small_target):
+			return
+		var resolved := _resolve_hold_collision(small_target, dragged_corpse)
+		if not _target_overlaps_world_object(dragged_corpse, resolved):
+			dragged_corpse.global_position = resolved
 	else:
-		var cursor_point := _get_cursor_ground_point()
-		var target := Vector3(
-			cursor_point.x + _corpse_drag_offset.x,
-			_get_ground_level() + dragged_corpse.definition.eye_height,
-			cursor_point.z + _corpse_drag_offset.z
+		_update_cursor_drag(
+			dragged_corpse,
+			_get_ground_level() + dragged_corpse.definition.eye_height
 		)
-		# Keep the corpse within the player's reach even if the cursor is aimed
-		# well beyond it. Measure horizontally because the corpse is ground-locked.
-		var from_player := Vector3(target.x - player.global_position.x, 0.0, target.z - player.global_position.z)
-		if from_player.length() > interaction_range:
-			from_player = from_player.normalized() * interaction_range
-			target.x = player.global_position.x + from_player.x
-			target.z = player.global_position.z + from_player.z
-		dragged_corpse.global_position = target
+
+## Shared cursor-based drag for large corpses and heavy world items. The offset
+## captured at grab time keeps the interaction point stable instead of snapping
+## the object's origin onto the cursor.
+func _update_cursor_drag(source: Node3D, ground_y: float) -> void:
+	if source == null or not is_instance_valid(source) or player == null:
+		return
+	var cursor_point := _get_cursor_ground_point()
+	var target := Vector3(cursor_point.x + _drag_offset.x, ground_y, cursor_point.z + _drag_offset.z)
+	# Keep the object within the player's reach even if the cursor is aimed well
+	# beyond it. Measure horizontally because these objects are ground-locked.
+	var from_player := Vector3(target.x - player.global_position.x, 0.0, target.z - player.global_position.z)
+	if from_player.length() > interaction_range:
+		from_player = from_player.normalized() * interaction_range
+		target.x = player.global_position.x + from_player.x
+		target.z = player.global_position.z + from_player.z
+	_move_ground_drag_toward(source, target)
+
+## Advance a ground-slid body toward the target in short overlap-tested steps.
+## This stops at another item/entity instead of stacking on it or tunnelling
+## through, while still allowing normal wall push-out at the final position.
+func _move_ground_drag_toward(source: Node3D, target: Vector3) -> void:
+	var current := source.global_position
+	var delta := target - current
+	var distance := delta.length()
+	if distance < 0.001:
+		return
+	var step_count := mini(maxi(1, ceili(distance / GROUND_DRAG_STEP)), MAX_GROUND_DRAG_STEPS)
+	var step := delta / float(step_count)
+	var best := current
+	for i in step_count:
+		var candidate := best + step
+		if _target_overlaps_world_object(source, candidate):
+			break
+		best = candidate
+	var resolved := _resolve_hold_collision(best, source, 0.0)
+	if _target_overlaps_world_object(source, resolved):
+		resolved = best
+	source.global_position = resolved
 
 func _get_cursor_ground_point() -> Vector3:
 	var ground := _get_ground_level()
@@ -396,9 +630,9 @@ func _get_cursor_ground_point() -> Vector3:
 	flat = flat.normalized()
 	if forward.y >= -0.001:
 		return Vector3(
-			player.global_position.x + flat.x * corpse_slide_distance,
+			player.global_position.x + flat.x * drag_slide_distance,
 			ground,
-			player.global_position.z + flat.z * corpse_slide_distance
+			player.global_position.z + flat.z * drag_slide_distance
 		)
 	var query := PhysicsRayQueryParameters3D.create(from, from + forward * interaction_ray_length)
 	query.collision_mask = 1
@@ -440,7 +674,9 @@ func get_focused_corpse() -> Entity:
 func _try_release() -> bool:
 	if held_item == null or not is_instance_valid(held_item):
 		return false
-	if prevent_illegal_drop:
+	# Heavy world items cannot be picked up, so there is no legal-drop rule to
+	# enforce; Z must always let go of them. Normal items keep the overlap guard.
+	if prevent_illegal_drop and not held_item.is_heavy():
 		var exclude: Array[RID] = [player.get_rid()]
 		var target := held_item.get_drop_position(exclude)
 		if held_item.overlaps_body_at(target, player):
@@ -452,28 +688,20 @@ func _release() -> void:
 	if is_instance_valid(held_item):
 		held_item.release_hold()
 	held_item = null
+	_drag_offset = Vector3.ZERO
 	_set_heavy_drag(false)
 
 func _update_hold_position() -> void:
 	if not is_instance_valid(held_item):
 		return
 	if held_item.is_heavy():
-		held_item.global_position = _get_heavy_hold_position(held_item)
+		var extents := held_item.get_collision_extents()
+		_update_cursor_drag(
+			held_item,
+			_get_ground_level() + maxf(extents.y, 0.02)
+		)
 	else:
 		held_item.global_position = _get_hold_position(held_item)
-
-func _get_heavy_hold_position(source_item: WorldItem) -> Vector3:
-	if camera == null or player == null:
-		return Vector3.ZERO
-	var forward := -camera.global_transform.basis.z
-	forward.y = 0.0
-	if forward.length_squared() < 0.0001:
-		return source_item.global_position
-	forward = forward.normalized()
-	var extents := source_item.get_collision_extents()
-	var target := player.global_position + forward * hold_distance
-	target.y = _get_ground_level() + maxf(extents.y, 0.02) + hold_surface_clearance
-	return target
 
 func _get_hold_position(source_item: WorldItem = null) -> Vector3:
 	if camera == null or player == null:
@@ -481,36 +709,74 @@ func _get_hold_position(source_item: WorldItem = null) -> Vector3:
 	var from := camera.global_position
 	var forward := -camera.global_transform.basis.z
 	var position := from + forward * hold_distance
-	var extents := Vector3.ZERO
-	if source_item != null:
-		extents = source_item.get_collision_extents()
-	if extents.is_zero_approx():
+	if source_item == null or source_item.get_collision_extents().is_zero_approx():
 		return position
-	return _resolve_hold_collision(position, extents, source_item)
+	return _resolve_hold_collision(position, source_item)
 
-## Keep a held object out of geometry. We ask the physics server for the nearest
-## resting contact, then push the object along the contact normal by its support
-## distance. A few iterations are enough to settle it into open space.
-func _resolve_hold_collision(start: Vector3, extents: Vector3, source_item: WorldItem = null) -> Vector3:
-	if source_item == null:
-		return start
-	var shape := source_item.get_collision_shape()
+## Configure the shared shape query for a held/dragged source. Returns the
+## shape's world basis/offset, its half-extents, and the physics space; the
+## caller supplies the candidate origin. Empty means the source has no shape.
+func _build_hold_query(source: Node3D) -> Dictionary:
+	if source == null or not is_instance_valid(source) or player == null:
+		return {}
+	var shape: Shape3D = null
+	if source.has_method("get_collision_shape"):
+		shape = source.call("get_collision_shape") as Shape3D
 	if shape == null:
-		return start
+		return {}
+	var extents := Vector3.ZERO
+	if source.has_method("get_collision_extents"):
+		extents = source.call("get_collision_extents")
+	if extents.is_zero_approx():
+		return {}
+	var collision: CollisionShape3D = null
+	if source.has_method("get_collision_shape_node"):
+		collision = source.call("get_collision_shape_node") as CollisionShape3D
+	if collision == null:
+		collision = source.get_node_or_null("Collision") as CollisionShape3D
+	var local_transform := Transform3D.IDENTITY
+	if collision != null:
+		# Relative transform, so nested hitboxes (e.g. a fallen corpse) work too.
+		local_transform = source.global_transform.affine_inverse() * collision.global_transform
+	var source_basis := source.global_transform.basis
+	var shape_basis := source_basis * local_transform.basis
+	var shape_offset := source_basis * local_transform.origin
 	if _hold_query == null:
 		_hold_query = PhysicsShapeQueryParameters3D.new()
 	_hold_query.shape = shape
 	_hold_query.collision_mask = hold_collision_mask
 	_hold_query.collide_with_areas = true
 	var exclude: Array[RID] = [player.get_rid()]
-	if source_item != null:
-		exclude.append(source_item.get_rid())
+	_append_source_rids(exclude, source)
 	_hold_query.exclude = exclude
 	_hold_query.margin = 0.0
-	var space := camera.get_world_3d().direct_space_state
+	var world: Node3D = camera
+	if world == null:
+		world = player
+	return {
+		"basis": shape_basis,
+		"offset": shape_offset,
+		"extents": extents,
+		"space": world.get_world_3d().direct_space_state,
+	}
+
+## Keep a held object or dragged corpse out of geometry. We ask the physics
+## server for the nearest resting contact, then push the object along the contact
+## normal by its support distance. A few iterations settle it into open space.
+func _resolve_hold_collision(start: Vector3, source: Node3D, surface_clearance: float = -1.0) -> Vector3:
+	if surface_clearance < 0.0:
+		surface_clearance = hold_surface_clearance
+	var info := _build_hold_query(source)
+	if info.is_empty():
+		return start
+	var shape_basis: Basis = info["basis"]
+	var shape_offset: Vector3 = info["offset"]
+	var extents: Vector3 = info["extents"]
+	var space: PhysicsDirectSpaceState3D = info["space"]
 	var position := start
+	var center := start + shape_offset
 	for i in 8:
-		_hold_query.transform = Transform3D(Basis.IDENTITY, position)
+		_hold_query.transform = Transform3D(shape_basis, center)
 		var rest := space.get_rest_info(_hold_query)
 		if rest.is_empty():
 			break
@@ -518,40 +784,92 @@ func _resolve_hold_collision(start: Vector3, extents: Vector3, source_item: Worl
 		if normal.is_zero_approx():
 			break
 		normal = normal.normalized()
-		# How far the box reaches along this normal; this is the support radius.
-		var support := absf(normal.x) * extents.x + absf(normal.y) * extents.y + absf(normal.z) * extents.z
-		var point: Vector3 = rest.get("point", position)
-		var push := support + hold_surface_clearance - (position - point).dot(normal)
+		var local_normal := (shape_basis.inverse() * normal).normalized()
+		# How far the approximated box reaches along this normal.
+		var support := absf(local_normal.x) * extents.x + absf(local_normal.y) * extents.y + absf(local_normal.z) * extents.z
+		var point: Vector3 = rest.get("point", center)
+		var push := support + surface_clearance - (center - point).dot(normal)
 		if push <= 0.0:
+			if surface_clearance <= 0.0:
+				break
 			push = maxf(minf(extents.x, minf(extents.y, extents.z)), 0.01)
 		position += normal * push
+		center += normal * push
 	return position
 
-## Pick the world item that best matches where we are aiming. Alignment wins,
-## with distance breaking ties.
+## True when `source` at `target` would intersect another world item or entity.
+## Static geometry (walls/floor/doors) is left to the push-out resolver.
+func _target_overlaps_world_object(source: Node3D, target: Vector3) -> bool:
+	var info := _build_hold_query(source)
+	if info.is_empty():
+		return false
+	var shape_basis: Basis = info["basis"]
+	var shape_offset: Vector3 = info["offset"]
+	var space: PhysicsDirectSpaceState3D = info["space"]
+	_hold_query.transform = Transform3D(shape_basis, target + shape_offset)
+	var results := space.intersect_shape(_hold_query, 8)
+	for result in results:
+		var node := result.get("collider") as Node
+		if _is_world_object(node, source):
+			return true
+	return false
+
+func _is_world_object(node: Node, source: Node3D) -> bool:
+	var current := node
+	while current != null:
+		if current == source:
+			return false
+		if current is WorldItem or current is Entity:
+			return true
+		current = current.get_parent()
+	return false
+
+## Exclude the source and all of its collision bodies/areas. Runtime-created
+## children (corpse hitbox, damage regions) are not owned, so search them too.
+func _append_source_rids(exclude: Array[RID], source: Node3D) -> void:
+	if source == null or not is_instance_valid(source):
+		return
+	if source is CollisionObject3D:
+		var source_rid := (source as CollisionObject3D).get_rid()
+		if not exclude.has(source_rid):
+			exclude.append(source_rid)
+	for node in source.find_children("*", "CollisionObject3D", true, false):
+		var body := node as CollisionObject3D
+		if body == null:
+			continue
+		var rid := body.get_rid()
+		if not exclude.has(rid):
+			exclude.append(rid)
+
+## Pick the movable world item under the crosshair. Using the interaction ray
+## (rather than alignment to the item origin) lets large objects be grabbed by
+## the surface the player is actually aiming at.
 func get_focused_item(require_movable: bool = false) -> WorldItem:
 	if camera == null or player == null:
 		return null
-	var forward := -camera.global_transform.basis.z
-	var min_dot := cos(deg_to_rad(max_interaction_angle_degrees))
-	var best: WorldItem
-	var best_alignment := -1.0
-	var best_distance := INF
-	for node in get_tree().get_nodes_in_group("world_items"):
+	var from := camera.global_position
+	var to := from + -camera.global_transform.basis.z * interaction_ray_length
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = interaction_collision_mask
+	query.collide_with_areas = true
+	query.collide_with_bodies = true
+	query.exclude = [player.get_rid()]
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return null
+	var hit_position: Vector3 = hit.get("position", to)
+	var distance := from.distance_to(hit_position)
+	if distance > interaction_range:
+		return null
+	var node := hit.get("collider") as Node
+	while node != null:
 		var item := node as WorldItem
-		if item == null or item.is_held or not item.can_interact:
-			continue
-		if require_movable and not item.can_move:
-			continue
-		var to_item := item.global_position - camera.global_position
-		var distance := to_item.length()
-		if distance > interaction_range or is_zero_approx(distance):
-			continue
-		var alignment := forward.dot(to_item.normalized())
-		if alignment < min_dot:
-			continue
-		if alignment > best_alignment or (is_equal_approx(alignment, best_alignment) and distance < best_distance):
-			best = item
-			best_alignment = alignment
-			best_distance = distance
-	return best
+		if item != null:
+			if item.is_held or not item.can_interact:
+				return null
+			if require_movable and not item.can_move:
+				return null
+			_focused_interaction_distance = distance
+			return item
+		node = node.get_parent()
+	return null

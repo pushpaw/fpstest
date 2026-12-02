@@ -5,6 +5,7 @@ extends CanvasLayer
 var _label: Label
 
 func _ready() -> void:
+	add_to_group("gameplay_ui")
 	layer = 75
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_label = Label.new()

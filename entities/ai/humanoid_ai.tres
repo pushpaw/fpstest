@@ -7,12 +7,26 @@
 [ext_resource type="Resource" path="res://entities/ai/behaviors/ai_flee.tres" id="5_082bj"]
 [ext_resource type="Resource" path="res://entities/ai/behaviors/ai_investigate.tres" id="5_investigate"]
 [ext_resource type="Resource" path="res://entities/ai/behaviors/ai_look_around.tres" id="6_look"]
+[ext_resource type="Resource" uid="uid://debkt0vyhtdy1" path="res://entities/ai/behaviors/ai_attack.tres" id="7_gikhc"]
 
 [resource]
 script = ExtResource("1_profile")
 sight_range = 30.0
 sight_angle_degrees = 75.0
 vision_range_factor = 300.0
-feared_tags = Array[StringName]([])
 investigate_ignored_tags = Array[StringName]([&"rat"])
-behaviors = Array[ExtResource("2_behavior")]([ExtResource("3_idle"), ExtResource("4_wander"), ExtResource("5_investigate"), ExtResource("6_look"), ExtResource("5_082bj")])
+novelty_by_tag = {
+"humanoid": 0.6,
+"player": 1.0,
+"rat": 0.35,
+"world_item": 0.5
+}
+behaviors = Array[ExtResource("2_behavior")]([ExtResource("3_idle"), ExtResource("4_wander"), ExtResource("5_investigate"), ExtResource("6_look"), ExtResource("5_082bj"), ExtResource("7_gikhc")])
+max_aim_speed_rad_s = 1.4
+aim_error_radians = 0.09
+aim_error_per_meter = 0.008
+aim_error_start_distance = 4.0
+reaction_time = 0.9
+fire_rate_multiplier = 0.5
+burst_shots = 3
+damage_multiplier = 0.6

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://cxuumtv6ov410"]
+
+[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"big_box"
+display_name = "Big Box"
+display_name_key = &"item.big_box.name"
+description = "An 80 cm heavy grey box."
+description_key = &"item.big_box.description"
+tags = Array[StringName]([&"box", &"heavy"])
+color = Color(0.2, 0.2, 0.2, 1)
+heavy = true
+world_size = 0.8
+player_collidable = true
+albedo = 0.2
