@@ -14,8 +14,9 @@ func can_execute(context: InteractionContext) -> bool:
 	var entity := context.target as Entity
 	if entity == null or not entity.can_pick_up_corpse():
 		return false
-	var item := entity.create_corpse_item()
-	return item != null and context.inventory.can_accept_item(item)
+	var probe := ItemInstance.new()
+	probe.definition = entity.get_corpse_item_definition()
+	return context.inventory.can_accept_item(probe)
 
 func execute(context: InteractionContext) -> bool:
 	if not can_execute(context):

@@ -9,6 +9,7 @@ const GAMEPLAY_UI_GROUP := &"gameplay_ui"
 
 var _overlay: ColorRect
 var _player: Node
+var _player_id: int = 0
 var _active: bool = false
 var _fade_tween: Tween
 
@@ -30,9 +31,30 @@ func _bind_player() -> void:
 	var candidate := get_tree().get_first_node_in_group("player")
 	if candidate == null:
 		return
+	var candidate_id := candidate.get_instance_id()
+	if candidate_id == _player_id:
+		return
+	var had_previous := _player_id != 0
+	_player_id = candidate_id
 	_player = candidate
 	if _player.has_signal("died") and not _player.is_connected("died", _on_player_died):
 		_player.connect("died", _on_player_died)
+	if had_previous:
+		_reset_death_state()
+
+func _reset_death_state() -> void:
+	_active = false
+	if _fade_tween != null and _fade_tween.is_valid():
+		_fade_tween.kill()
+		_fade_tween = null
+	if _overlay != null:
+		_overlay.visible = false
+		_overlay.modulate.a = 1.0
+	for node in get_tree().get_nodes_in_group(GAMEPLAY_UI_GROUP):
+		if node == self:
+			continue
+		if node is CanvasLayer or node is CanvasItem:
+			node.set("visible", true)
 
 func _on_player_died() -> void:
 	_enter_death_state()

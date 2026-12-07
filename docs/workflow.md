@@ -1,5 +1,16 @@
 # FPSTest — Agent Workflow
 
+## Run and local paths
+
+Open `project.godot` in Godot 4.7.2, or:
+
+```bash
+/path/to/Godot_v4.7.2-stable_linux.x86_64 --path /path/to/fpstest
+```
+
+This machine uses `/home/james/Downloads/Godot_v4.7.2-stable_linux.x86_64` and
+`/home/james/fpstest`. `.godot/` is generated and ignored.
+
 ## Editing
 
 - Use the Godot MCP tools for project changes (scenes, nodes, scripts, resources,
@@ -12,8 +23,7 @@
   clearer.
 - Read targeted line ranges or grep for symbols; avoid loading large files unless
   needed.
-- Read `AGENTS.md` only when it may have changed. The agent already receives it at
-  startup.
+- `AGENTS.md` is injected at startup; do not re-read it unless it may have changed.
 - Keep changes scoped; do not reformat unrelated files.
 
 ## Localization
@@ -29,13 +39,31 @@
 
 ## Testing and verification
 
-- Prefer headless test scripts over long interactive runtime sequences.
-- For script changes, run focused offline checks on touched scripts.
-- Run one project-wide compile/diagnostic check near the end, not after every edit.
-- Use the running game or MCP runtime tools only when the behavior is genuinely
-  interactive, visual, or input-driven.
-- Skip screenshots unless visual verification is essential.
+There is currently no formal automated test suite. Prefer adding one for repeated
+logic checks rather than using long interactive runtime sessions.
+
+Preferred order:
+
+1. `script_check` / focused LSP diagnostics on touched scripts.
+2. Headless tests for deterministic gameplay logic.
+3. One whole-project compile check (`lsp_project_diagnostics` or equivalent) at
+   the end of the task.
+4. Interactive runtime checks only for input, animation, collisions, rendering,
+   or other behavior that cannot be validated headlessly.
+
+When adding tests, use a `SceneTree` script under `tests/` that exits non-zero on
+failure:
+
+```bash
+godot --headless --path /path/to/fpstest --script res://tests/run_tests.gd
+```
+
+Do not add placeholder test files that do not actually run. If no runner exists,
+say verification was limited to focused checks and a project-wide compile check.
+
 - Batch independent checks where possible.
+- Keep runtime sequences short and targeted; prefer one scripted setup plus a few
+  assertions over many manual tool calls.
 - Never claim a test passed unless it was actually run.
 
 ## Token and context efficiency
@@ -60,7 +88,7 @@
 
 When starting a task:
 
-1. Read `AGENTS.md`.
+1. Use the injected `AGENTS.md` context; do not re-read it.
 2. Open only the relevant `docs/` reference.
 3. Inspect the files involved.
 4. Make a focused change.

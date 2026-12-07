@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WorldMaterial" format=3 uid="uid://dg4fwqnri7e7v"]
+
+[ext_resource type="Resource" uid="uid://0ae3ov3iqkoo" path="res://sound/definitions/impact_metal.tres" id="1_of8k4"]
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="2_o3hwp"]
+[ext_resource type="Resource" uid="uid://bqt5nnfkwi3s1" path="res://sound/definitions/footsteps/footstep_metal_01.tres" id="3_dat76"]
+[ext_resource type="Resource" uid="uid://csbsk87wkfnm4" path="res://sound/definitions/footsteps/footstep_metal_02.tres" id="4_coofp"]
+[ext_resource type="Script" uid="uid://dojxyvvmx2cs3" path="res://world/world_material.gd" id="5_b348w"]
+
+[resource]
+script = ExtResource("5_b348w")
+id = &"metal"
+bounce_restitution = 0.85
+collision_sound = ExtResource("1_of8k4")
+footstep_gain_db = 3.0
+footstep_sounds = Array[ExtResource("2_o3hwp")]([ExtResource("3_dat76"), ExtResource("4_coofp")])

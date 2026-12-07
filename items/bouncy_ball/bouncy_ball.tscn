@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://bapb6d1cwh3cl"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6m4n3"]
+albedo_color = Color(0.2, 0.8, 0.3, 1)
+roughness = 0.35
+
+[sub_resource type="SphereMesh" id="SphereMesh_bcahe"]
+radius = 0.1
+height = 0.2
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_5n61b"]
+radius = 0.1
+
+[node name="BouncyBall" type="Node3D" unique_id=1279971936]
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=2107895005]
+material_override = SubResource("StandardMaterial3D_6m4n3")
+mesh = SubResource("SphereMesh_bcahe")
+
+[node name="Hitbox" type="CollisionShape3D" parent="." unique_id=857205147]
+shape = SubResource("SphereShape3D_5n61b")

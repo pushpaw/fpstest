@@ -28,6 +28,7 @@ const PLAYER_COLLISION_LAYER := 1 << 2
 @export_flags_3d_physics var drop_collision_mask: int = 3
 
 var is_held: bool = false
+var is_thrown: bool = false
 var holder: Node3D
 var _world_model: Node3D
 
@@ -152,8 +153,10 @@ func _update_player_collision() -> void:
 	var body := get_node_or_null("PlayerCollision") as StaticBody3D
 	if body == null:
 		return
-	# Disable the solid body while held so it does not fight the player.
-	body.set_deferred("collision_layer", PLAYER_COLLISION_LAYER if player_collidable and not is_held else 0)
+	# Disable the solid body while held or in flight so it does not fight the
+	# player or the throw sweep.
+	var solid := player_collidable and not is_held and not is_thrown
+	body.set_deferred("collision_layer", PLAYER_COLLISION_LAYER if solid else 0)
 
 func _apply_visual_color() -> void:
 	if item == null or item.definition == null:
@@ -218,6 +221,8 @@ func get_collision_extents() -> Vector3:
 	var collision := get_node_or_null("Collision") as CollisionShape3D
 	if collision != null and collision.shape is BoxShape3D:
 		return (collision.shape as BoxShape3D).size * 0.5
+	if collision != null and collision.shape is SphereShape3D:
+		return Vector3.ONE * (collision.shape as SphereShape3D).radius
 	var placeholder := get_node_or_null("Visual/Placeholder") as MeshInstance3D
 	if placeholder == null or placeholder.mesh == null:
 		return Vector3.ZERO
@@ -238,6 +243,14 @@ func get_mass_kg() -> float:
 	if item != null and item.definition != null and item.definition.mass_kg > 0.0:
 		return item.definition.mass_kg
 	return MassUtil.mass_from_shape(get_collision_shape())
+
+func get_bounce_restitution() -> float:
+	if item != null and item.definition != null:
+		return item.definition.bounce_restitution
+	return -1.0
+
+func get_surface_bounciness() -> float:
+	return get_bounce_restitution()
 
 ## Probe a thin slab just above our top. If another item is there, we are part of
 ## a stack and should not be removed (picked up/dropped) out from under it.
@@ -278,12 +291,29 @@ func can_be_removed() -> bool:
 	return not has_stacked_item()
 
 func try_hold(new_holder: Node3D) -> bool:
-	if is_held or not can_interact or not can_move or not can_be_removed():
+	if is_held or is_thrown or not can_interact or not can_move or not can_be_removed():
 		return false
 	holder = new_holder
 	is_held = true
 	_update_player_collision()
 	return true
+
+## Detach from the hand without dropping to the floor. ThrownObject owns the
+## flight path and settles the item when it hits something.
+func begin_throw() -> bool:
+	if is_thrown or not can_be_removed():
+		return false
+	is_held = false
+	holder = null
+	is_thrown = true
+	_update_player_collision()
+	return true
+
+func end_throw() -> void:
+	if not is_thrown:
+		return
+	is_thrown = false
+	_update_player_collision()
 
 func release_hold() -> void:
 	if not is_held:
@@ -300,30 +330,12 @@ func release_hold() -> void:
 
 ## Sweep our collision shape downward and return the last position before a hit.
 func get_drop_position(exclude: Array[RID] = []) -> Vector3:
-	var shape := get_collision_shape()
 	var collision := get_node_or_null("Collision") as CollisionShape3D
-	if shape == null or collision == null:
-		return global_position
-	var params := PhysicsShapeQueryParameters3D.new()
-	params.shape = shape
-	params.collision_mask = drop_collision_mask
-	params.collide_with_areas = true
-	var excluded := exclude.duplicate()
-	excluded.append(get_rid())
-	params.exclude = excluded
-	params.margin = 0.0
-	params.transform = collision.global_transform
-	params.motion = Vector3.DOWN * drop_distance
-	var result := get_world_3d().direct_space_state.cast_motion(params)
-	if result.size() < 1:
-		return global_position
-	var safe_fraction := result[0]
-	if safe_fraction >= 1.0:
-		return global_position
-	return global_position + params.motion * safe_fraction
+	return DropUtil.get_drop_position(self, collision, drop_collision_mask, drop_distance, exclude)
 
 func snap_to_surface(exclude: Array[RID] = []) -> void:
-	global_position = get_drop_position(exclude)
+	var collision := get_node_or_null("Collision") as CollisionShape3D
+	DropUtil.snap_to_surface(self, collision, drop_collision_mask, drop_distance, exclude)
 
 ## Used before releasing a held item to make sure it will not end up inside the
 ## player's body.

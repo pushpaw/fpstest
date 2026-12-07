@@ -12,7 +12,10 @@ read this when working on a specific system.
 - Autoloads: `MCPRuntimeServer`, `ItemDatabase`, `BarkManager`, `Localization`,
   `ConversationManager`, `AIDebugTool`, `SoundManager`, `WeaponHUD`,
   `PlayerHealthHUD`, `PlayerDeathScreen`, `InteractionMenu`, `ContainerUI`,
-  `ItemUseController`.
+  `ItemUseController`, `SaveManager`. `WeaponHUD` is a bottom-right ammo-only readout
+  (`WeaponComponent.get_hud_text()` returns just the ammo count);
+  `PlayerHealthHUD` is a bottom-left label showing only the current HP number
+  (no bar, no maximum).
 - `.godot/` is generated and ignored. `.mcp.json` enables the optional MCP toolkit.
 
 ## Player and interaction
@@ -20,23 +23,58 @@ read this when working on a specific system.
 - Player health: `player.gd` owns `max_health` (100), `health`, `take_damage`,
   `heal`, `set_health`, `is_alive`, and `apply_region_damage`. It emits
   `health_changed`, `damaged`, and `died`. There is no respawn flow yet.
-- Player death: at zero health all movement/look/crouch inputs lock permanently,
+- Fall damage: normal (non-climbing, non-swimming) airborne time tracks the
+  peak feet height; landing deals `(fall_height - 5 m) * 10` damage via
+  `take_damage` when the fall exceeds 5 m (`fall_damage_safe_height` /
+  `fall_damage_per_meter`), so 5 m is safe and 15 m deals 100 damage (lethal
+  at full health). Entering climbing or swimming resets the tracker. The
+  `ClimbWall` test surface is 20 m tall and 2 m thick for height testing and
+  uses the arena's shared `grid_10cm_material.tres`.
+- Player death: at zero health all movement/look/crouch inputs lock permanently
+  for that player instance; binding a new player instance (scene reload / save
+  load) resets `PlayerDeathScreen`, hides the red overlay, and restores
+  gameplay UI visibility,
   the player body and camera fall 90° right around a foot-level `DeathPivot`, and
-  `PlayerDeathScreen` clears item-use/Z-hold/inventory/container/dialogue states,
-  hides every node in the `gameplay_ui` group, and fades in a full-screen red
+  `PlayerDeathScreen` clears item-use/Z-hold/inventory/container/dialogue states.
+  Death preserves the velocity at the moment of death: the dead body keeps
+  moving (gravity still applies while airborne) until it hits a wall or is
+  grounded after the death tween finishes, so a fatal long fall slams/skids
+  into the ground instead of stopping dead in mid-air. On death the camera
+  also gets a 10 cm keep-out box (`CameraKeepOut` Area3D, 10 cm half-extent):
+  while dead, static-surface overlap lifts the camera so its center stays at
+  least 10 cm above the surface, keeping the view frustum out of the ground.
+  `PlayerDeathScreen`
+  also hides every node in the `gameplay_ui` group and fades in a full-screen red
   overlay. Late UI close/deferred callbacks cannot re-unlock the dead player.
-- `PlayerHealthHUD` is a bottom-left autoload bar that polls the player group and
-  shows `HP current / max`, turning yellow/red as health drops and `DEAD` at zero.
-  It is part of `gameplay_ui`, so the death screen hides it.
 - Damage carries an optional attacker: `Entity.take_damage`,
   `Entity.apply_region_damage`, `DamageRegion.apply_damage`, and the player
   equivalents accept it. The player's weapon passes itself as the attacker.
 - Camera-to-hit interaction limit is a true **1 m**
   (`PlayerInteractor.interaction_range`).
 - Walk is **0.5×** running speed; crouch stacks on top. Left Ctrl is walk.
+  Small ledges up to 0.10 m are stepped over automatically
+  (`DropUtil.try_step_up`, used by the player and `EntityAI` when grounded;
+  the player's height is `step_height`), so ground patches/thresholds do not
+  block movement. Larger stairs should still use ramp geometry in the editor.
+  The combined walk/crouch multiplier is snapshotted while grounded and
+  frozen for the whole airborne period: a jump that starts crouched/walking
+  keeps that speed cap until landing, and mid-air stance changes do not
+  alter air control.
 - Interaction is component-based under `interaction/`: pickup, talk, doors, loot.
 - Hold-E menu code exists but is currently disabled through
   `PlayerInteractor.interaction_menu_enabled = false`.
+- `ItemUseController`'s bottom-center prompt label is the shared prompt
+  element: while item-use targeting is active it shows the use/cancel text,
+  otherwise it shows `PlayerInteractor.get_interaction_prompt_text()`.
+  `DebugInteractCone` only draws the reticule and target name/distance labels.
+  The interaction text is built from the same focused-target helpers used for
+  input: Z `Hold`/`Drag` for a grabbable item/corpse, the first available E
+  action (tap semantics while the menu is disabled), `Climb` when no
+  interaction component is present, `Let Go` while climbing, and while an item
+  or small corpse is held, `Throw (LMB)` (when `_can_throw_held()` /
+  `_can_throw_corpse()` passes) plus `Release`. Keyboard controls are formatted
+  from the live `InputMap` bindings. The prompt hides while input is locked or
+  an interaction menu is open.
 - First-person body: `player.gd` instantiates `entities/player_body.tscn` at runtime
   as a visual-only `PlayerBody`. It has no NPC camera or per-part regions; it has one
   body-wide `DamageRegion` on layer 8 with multiplier `1.0`. The head mesh is
@@ -44,6 +82,26 @@ read this when working on a specific system.
 - F stows/draws the equipped weapon. Stowed weapons cannot fire, reload, or melee;
   Q still switches equipment slots. F is ignored while a Z hold or item use is
   temporarily holding the weapon stowed.
+- Climbing: `WorldMaterialBody.climbable` geometry can be entered with E within
+  interaction range (`PlayerInteractor._try_enter_climbing`). Entering stows the
+  weapon (`climbing` stow reason), snaps the player to the surface offset by
+  their hitbox support along the normal, and replaces normal movement: WASD
+  moves in the surface plane (forward = up the surface), E cancels, and Space
+  exits with `jump_velocity` along the surface normal. Leaving the surface
+  (edge reached or raycast miss) exits to normal gravity — except at the top:
+  detaching while moving up halts at the edge and polls; pressing forward again
+  interpolates (0.35 s bezier, direct position) to a validated spot on top
+  (0.2 m past the face plane, clamped by downward raycast), then exits like a
+  manual cancel. E/Space during halt or interpolation cancels to a fall. From
+  above a climbable surface, aiming down at its top face within range
+  interpolates over the front edge into a descent (reverse mantle, then normal
+  climbing down). `WorldMaterialBody.climb_face_normal` optionally restricts
+  climbing/descent to one face (ClimbWall uses +Z). The
+  state machine lives in `world/climb_component.gd` (`ClimbComponent`), shared
+  by the player and NPCs tagged `can_climb` (Chudley); tagged NPCs auto-enter
+  from `EntityAI` when movement toward an above/beyond target hits climbable
+  geometry, stow their AI weapon while climbing, and follow the same
+  halt/mantle rules (untagged entities like rats have no climb component).
 - Z-holding a world item or dragging a corpse also stows the weapon for the whole
   hold; releasing Z restores the previous stowed state.
 - `prevent_illegal_drop` still blocks releasing a normal item into the player.
@@ -57,6 +115,12 @@ read this when working on a specific system.
 - Z targeting uses the crosshair ray hit within the 1 m range, so large objects
   are grabbed by their surface rather than their origin. The debug overlay also
   names Z-grabbable items that have no E interaction component.
+- The debug overlay has unlabeled vertical edge meters (64 px top/bottom
+  margins): light on the left, driven by
+  `Illumination.get_visibility_factor(player)` (brightest sample point) with
+  an ~80 ms fall, and sound on the right, driven by player-sourced
+  `SoundManager` events scaled `loudness_db / 100` (prototype primary pegs)
+  with a ~1.5 s VU-style fall and green→yellow→red coloring.
 - While Z-holding, hold RMB and move the mouse horizontally to rotate the item or
   corpse around its vertical axis. Mouse look is suspended during rotation.
   Rotation is applied in small steps and stops at the last angle that does not
@@ -73,6 +137,21 @@ read this when working on a specific system.
   the world, RMB or reopening inventory cancels, and the prior stowed state returns.
   Item use and Z hold share `EquipmentComponent.push_stow_state()` /
   `pop_stow_state()`, so overlapping modes restore the correct prior state.
+- Save/load (`save_system/save_manager.gd`, autoload `SaveManager`): named
+  saves live in `res://saves/` as `<unix microseconds>.json` plus a 640 px PNG
+  POV screenshot (duplicate display names allowed; blank shows `NO NAME`).
+  A save captures the scene path, wall-clock system time, playtime (reverts on
+  load), time-of-day, doors, world items, and entities (transform, health,
+  dead state, inventory, AI weapon + stow, full AI data: memory, novelty,
+  hostile/alert timers, behavior states), plus the player (transform, camera
+  pitch, velocity, health, crouch, inventory, equipment slots/deployed/stowed,
+  and Z-held item / dragged corpse relink). Saving requires the player alive
+  and in solid-ground contact (footprint probe below the feet). The pause
+  Save/Load submenu lists saves most-recent first (system time and `H:MM`
+  playtime under the name, screenshot in the preview pane), defaults to the
+  newest, loads on double-click after an “unsaved progress will be lost”
+  confirm, and confirms deletes. Loading reloads the saved scene, applies the
+  data, and unpauses.
 
 ## Items and equipment
 
@@ -109,6 +188,78 @@ read this when working on a specific system.
   viewmodel, and `items/definitions/torch.tres`. The tip is emissive and shadowless;
   an `OmniLight3D` at the tip casts shadows. One torch is in `Room/BackRoom`.
 
+## Throwing
+
+- LMB throws through `PlayerInteractor._handle_throw_input`: a Z-held world item
+  or small corpse takes priority; otherwise the equipped throwable is thrown.
+  The same click does not also fire the weapon. It requires captured mouse,
+  unpaused game, unlocked input, and no active item use or interaction menu.
+  Throwing a held item or small corpse clears the hold and drag state.
+- `Player/Throw` runs `items/throw/throw_component.gd` (`ThrowComponent`).
+  `Entity._setup_throw()` auto-creates it as `Throw` for humanoids. Public calls:
+  `throw_equipped()`, `throw_inventory_item(instance)`,
+  `throw_world_item(world_item)`, and `throw_object(payload, trajectory_override,
+  behavior_override)` for generic `Node3D` payloads. Signals: `threw(payload,
+  thrown_object)` and `throw_failed(reason)`.
+- Equipped throws require the item to still be in the inventory and
+  `ItemDefinition.throwable`. Stacked items throw one unit (`_take_one`) and
+  restore the instance if launch fails.
+- Heavy items (`ItemDefinition.heavy`, e.g. BigBox) are not throwable:
+  `_is_throwable` rejects them, `_can_throw_held` ignores them, and direct
+  world/object throws fail with `too_heavy`.
+- Launch uses the camera aim origin and `-camera.basis.z` direction. Equipped
+  and generic payloads spawn at the held-item distance (`spawn_distance` 0.6 m,
+  or the owner's `PlayerInteractor.hold_distance` when present, clamped by
+  `min_spawn_distance` 0.2 m); a Z-held world item or small corpse launches
+  from its exact current held position, so there is no visible jump. The
+  payload is then
+  reparented under `../../WorldItems` (fallback: owner's parent or current
+  scene). Initial velocity adds the thrower's current
+  `CharacterBody3D.velocity`, so running and jumping carry into the throw.
+- `ThrowTrajectory` sets `speed` (default 6 m/s), `gravity_multiplier` (default
+  1.0 on project `physics/3d/default_gravity`), optional `use_project_gravity`
+  and explicit `gravity`, and `upward_speed`. Per-item
+  `ItemDefinition.throw_trajectory` wins over the component's default;
+  `throw_object` can pass an override.
+- `ThrownObject` sweeps the payload's collision shape each physics tick with
+  collision mask `11` (world layer 1, `WorldItem` layer 2, `DamageRegion` layer 8),
+  excluding the thrower and payload. On contact it reflects the velocity across
+  the surface normal and keeps flying; retained speed is the product of the
+  payload coefficient (`ItemDefinition`/`EntityDefinition.bounce_restitution`
+  via `get_bounce_restitution()`, default 0.7) and the surface coefficient
+  (collider ancestor `get_surface_bounciness()`, then assigned `WorldMaterial`
+  via `WorldMaterials.query_assigned`, then `bounce_restitution` /
+  `PhysicsMaterial.bounce`, default 0.7), up to `max_bounces` 6 — existing
+  content therefore bounces at a combined 0.49 instead of 0.55. When the
+  normal impact speed is at most
+  `min_bounce_normal_speed` (0.7 m/s) or bounces/lifetime run out, it applies
+  the behavior, emits `impacted(data)`, then settles the payload through the
+  normal drop path (`WorldItem.snap_to_surface` / `DropUtil.snap_to_surface`).
+  Every contact (each bounce and the final settle) also emits a `SoundManager`
+  sound event at the contact point so NPC hearing can perceive it: the gain
+  scales with normal impact speed relative to launch speed, using the assigned
+  surface material's collision sound when set, else the behavior's sound when
+  set, else `item_drop.tres`; assigned-material collisions also carry the
+  material id as a sound-event tag. Current definitions
+  have no stream, so these are event-only triggers with no audible SFX yet. It
+  expires after `max_lifetime` (10 s) and uses `settle_clearance` 0.02 m.
+- `ThrowImpactBehavior` is a resource: optional `effect_scene`, `sound` +
+  `sound_gain_db`, flat `damage`, optional `damage_radius` (0 damages only the
+  hit collider), and `damage_collision_mask` (default 9 = layer 1 + layer 8).
+  Damage goes through `DamageRegion`/`Entity` and the thrower is the attacker.
+  Default `items/throw/impact_flash.tres` uses the weapon impact effect and
+  `item_drop.tres` sound.
+- `WorldItem.begin_throw()` / `end_throw()` track `is_thrown`; thrown items
+  disable their solid player collision, then settle and become normal pick-up
+  items again.
+- Bouncy ball: sphere world item (`items/bouncy_ball/bouncy_ball.tscn`,
+  `bounce_restitution` 0.95, throwable and equippable like the grenade). One
+  sits at `WorldItems/BouncyBall` in the arena.
+- Test grenade: `items/definitions/test_grenade.tres` (throwable, stack 5,
+  `world_size` 0.12, mass 0.4) with `default_trajectory.tres` and
+  `impact_flash.tres`. `inventory/player_inventory.tres` grants one; it is not
+  auto-equipped.
+
 ## Entities, damage, death, and corpses
 
 - `entities/entity.gd` is the shared NPC body controller.
@@ -116,7 +267,8 @@ read this when working on a specific system.
   `80 kg`. `Entity.get_mass_kg()` falls back to the upright movement collider
   volume (not the fallen CorpseHitbox) at `0.5 g/cm^3`.
 - Humanoids use `entities/humanoid_body.tscn`:
-  - Six cylinder visuals: head, torso, two arms, two legs.
+  - Visuals: tall cube head (yaw/pitch reads clearly), cylinder torso, arms,
+    and legs.
   - Torso mesh top lowered 10 cm; torso hitbox is a BoxShape3D because Jolt rejects
     non-uniformly scaled cylinder shapes.
   - Six non-solid `DamageRegion` hitboxes on physics layer 4 (bit `8`).
@@ -134,8 +286,12 @@ read this when working on a specific system.
     carrying `save_id`/inventory state in `ItemInstance.state["corpse"]`.
   - Dropping that item recreates the original entity scene in its dead pose and
     restores that identity data.
-  - Small corpses can also be moved with Z like a world item.
-  - Dragged corpses use the same shape-rest collision resolver as held items.
+  - Z-held small corpses use the same hold/release/throw paths as world items:
+    full camera-forward hold at `hold_distance` resolved against geometry, Z
+    releases with a downward sweep settle, and LMB throws from the exact held
+    position. Large corpses keep the ground cursor-drag.
+- `Entity.start_dead` places an entity in its final death pose on spawn (used
+  by the arena's pre-killed rat at `Entities/DeadRat`).
 - Large corpses:
   - Dragged with Z, follow the camera's horizontal aim, and stay on the ground.
   - Drag offset is captured at grab time so there is no snap.
@@ -184,13 +340,41 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
     fire rate, 3-shot bursts with a 1 s pause, and `0.6×` damage.
   - Chudley turns hostile when damaged and uses the prototype weapon from his
     inventory. The AI debug panel shows HOSTILE, WEAPON, and SKILL rows.
+- NPC weapons can stow like the player's: `AIWeaponComponent` mirrors the
+  equipment stow stack (`is_stowed`/`set_stowed`/`toggle_stowed`/
+  `push_stow_state`/`pop_stow_state`, `stowed_changed` signal, weapon model
+  hidden while stowed, primary/melee gated). Swimming auto-stows via the
+  `swimming` reason; `Entity.is_weapon_stowed`/`set_weapon_stowed`/
+  `toggle_weapon_stowed` delegate to it.
+- NPC interaction parity (`entities/npc_interactor.gd`): on decision ticks,
+  entities run the nearest in-range, roughly-ahead `InteractionComponent`
+  (pickups, corpse pickup, door toggle/unlock with their key; talk/loot UI and
+  pick-lock are player-only). Picking up a weapon auto-equips it
+  (`AIWeaponComponent` follows inventory `item_added`/`item_removed`), and
+  `Entity.use_item_on` calls a target's `use_item` (e.g. key on a door).
+  Pickups first look at the item: the head turns/pitches toward it
+  (`Entity.look_at_point`, clamped by head turn/pitch ranges) and dwells
+  0.4 s facing it before executing; the head resets after a successful pickup.
+  Pickups are also desire-gated (`Entity.wants_item`): humanoids only seek
+  weapons when threatened (attacked, or seeing a rat — which also makes that
+  rat their hostile target and barks the `aah` alarm line) and unarmed, via
+  `AIArmBehavior`; other items have no desire yet.
+  Pickups also reuse combat acquisition: the item must be perceived
+  (`AIPerception.is_visible`) and the aim reticule must slew onto it at the
+  profile aim speed (`max_aim_speed_rad_s`) before the dwell counts. Alerts
+  expire after `alert_timeout_seconds` (8 s) without a re-trigger (attacked,
+  seeing a rat/hostile): the weapon auto-stows (`alert` stow reason) and the
+  humanoid barks relief (`whew`), or victory (`victory`) when it killed/saw a
+  kill during the alert or still sees a trigger corpse. Damage-based hostility
+  is permanent and survives alert expiry; sight-based hostility clears.
 - Novelty/familiarity (`entities/ai/ai_novelty_memory.gd`):
   - Long-lived per-stimulus records separate from the 8 s `AIMemory`. Keyed by
     source instance id for **both sight and sound**, so seeing an entity and
     hearing it share one familiarity record. Source-less sounds fall back to a
     position cluster.
   - Presets live in `AIProfile.novelty_by_tag`; humanoid values are player `1.0`,
-    humanoid `0.6`, rat `0.35`, world item `0.5`, default `0.4`. Sound-first
+    impact `0.9`, humanoid `0.6`, rat `0.35`, world item `0.5`, default `0.4`.
+    Sound-first
     records use `novelty_sound_scale` (`0.6`); a later sighting of the same
     source raises the preset to the stronger sight value without resetting earned
     familiarity.
@@ -202,6 +386,14 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   - Investigate starts at novelty `>= 0.5` but an engaged target is kept down to
     `0.3` (per-target latch). `behavior_switch_margin` (`0.15`) stops scores
     from flip-flopping between decision ticks.
+  - Humanoids bark `novelty_bark_id` (`huh` -> "Huh?" in Chudley's set, weight 0
+    so timed barks never pick it) the first time a sight/sound creates a novelty
+    record at or above `novelty_bark_threshold` (`0.5`), rate-limited by
+    `reactive_bark_cooldown`. Non-humanoids never novelty-bark.
+  - Timed (random) humanoid barks use double the definition interval, only
+    fire while the AI is idle and not hostile (otherwise the timer simply
+    reschedules), and any scripted/reaction bark via `say_bark()` resets the
+    countdown so a random bark never closely follows a reaction bark.
   - `EntityAI.get_save_data()` bundles memory and novelty (with `apply_save_data`)
     so a future save/load can retain them; the save system itself is not wired
     yet.
@@ -237,6 +429,44 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   `ambient_db`; `SoundManager.get_ambient_db_at` and `Illumination` read zones.
   `OutdoorAmbient` (lux 0.5) and `IndoorAmbient` (lux 0.1) live under
   `Environment`; both use 30 dB ambient. WorldEnvironment ambient energy is 0.
+- World materials (`world/`): `WorldMaterial` resources carry per-surface
+  `bounce_restitution`, `collision_sound`, `footstep_gain_db`, and optional
+  `footstep_sounds` variants. `WorldMaterialBody` (StaticBody3D) holds a
+  `material` export (null = none assigned) and a `climbable` flag;
+  `WorldMaterials.query(node)` walks
+  ancestors and returns the first assigned material or
+  `world/default_material.tres`, while `query_assigned` returns null when
+  nothing is assigned. Arena static geometry uses `WorldMaterialBody`
+  (unassigned -> default material). Consumers: thrown bounce restitution and
+  collision sounds, plus footsteps (downward raycast picks material variants,
+  adds material gain, and tags the event with the material id).
+- Test materials/patches: wood (bounce 0.35), metal (0.85), stone (0.5), and
+  carpet (0.05) live in `world/materials/` with impact/footstep sound variants
+  in `sound/definitions/`; colored ground patches sit at
+  `MaterialPatches/*Patch` (east column at x=6) in the arena.
+- Water (`world/water_body.gd`, `world/materials/water.tres`): transparent blue
+  volume in the test pool (x -9..-5, z -1..7, surface y=-0.1, sloped stone basin
+  from ground level at the north ramp to 4 m at the south end over an 8 m run).
+  Player: feet in
+  water halves ground speed; camera within 0.3 m of the surface sets
+  `is_swimming` (weapon stowed). At the surface, vertical motion is a
+  stroke/sink/spring model: tangential input boosts upward (fading above
+  +0.35 m) against a 5 cm/s idle sink and a soft pull toward camera +0.2 m, so
+  actively swimming holds the head ~20 cm up while idling sinks below the
+  surface; pitching down >45° and moving forward dives along the 3D camera
+  forward. While swim-active, actual velocity approaches the desired velocity
+  at a 12 m/s² drag cap instead of snapping to it, so a fast water entry
+  overshoots the band and plunges submerged before damping out; the same drag
+  replaces land accel/friction for swim movement. Once `is_submerged`
+  (camera below surface), desired movement is purely 3D camera-forward/right
+  at forward 1/2, back/strafe 1/4 speeds (no stroke boost) with a 10 cm/s
+  baseline sink, plus Space up and Shift down at those rates. Either flag exits
+  climbing. Thrown objects
+  pass through (water is on layer 16, outside the throw mask). Wading
+  footsteps use the water material's variants/tag. NPCs whose definition tags
+  include `can_swim` (rat, Chudley) share the same water states: wading halves
+  desired speed; swimming scales forward 1/2 and strafe/back 1/4 with neutral
+  buoyancy and AI weapons gated off.
 - Rendering: SDFGI enabled with tuned settings; half-resolution GI. On the dev
   laptop this runs roughly 13 FPS outdoors / 22 indoors at 720p. Flat camera-zone
   visual ambient fallback exists but is disabled (`Environment.enabled = false`).

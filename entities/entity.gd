@@ -15,6 +15,7 @@ signal died
 
 @export var definition: EntityDefinition
 @export var save_id: StringName = &""
+@export var start_dead: bool = false
 
 var health: float = 0.0
 
@@ -29,6 +30,11 @@ var _bark_timer: Timer
 var _last_bark_index: int = -1
 var _rng := RandomNumberGenerator.new()
 var _dead: bool = false
+var _last_attacker: Node3D
+var _in_water: bool = false
+var _water_top_y: float = 0.0
+var _is_swimming: bool = false
+var _is_submerged: bool = false
 var _visual_root: Node3D
 var _head_pivot: Node3D
 var _npc_camera: Camera3D
@@ -44,7 +50,12 @@ func _ready() -> void:
 	_setup_interaction()
 	_setup_ai()
 	_setup_ai_weapon()
+	_setup_climbing()
+	_setup_interactor()
 	_setup_footsteps()
+	if start_dead:
+		_mark_dead()
+		_apply_immediate_death_pose()
 
 func _apply_definition() -> void:
 	if definition == null:
@@ -237,6 +248,46 @@ func set_head_yaw_degrees(value: float) -> void:
 	if _head_pivot != null:
 		_head_pivot.rotation.y = deg_to_rad(value)
 
+
+func get_head_pitch_range_degrees() -> float:
+	return definition.head_pitch_range_degrees if definition != null else 0.0
+
+
+func set_head_pitch_degrees(value: float) -> void:
+	if _head_pivot != null:
+		_head_pivot.rotation.x = deg_to_rad(value)
+
+
+func look_at_point(point: Vector3) -> void:
+	if _head_pivot == null:
+		return
+	var to_target := (global_transform.basis.inverse() * (point - _head_pivot.global_position))
+	if to_target.length_squared() < 0.0001:
+		return
+	var yaw_deg := rad_to_deg(atan2(-to_target.x, -to_target.z))
+	var pitch_deg := rad_to_deg(asin(clampf(to_target.normalized().y, -1.0, 1.0)))
+	var turn_range := get_head_turn_range_degrees()
+	var pitch_range := get_head_pitch_range_degrees()
+	set_head_yaw_degrees(clampf(yaw_deg, -turn_range, turn_range))
+	set_head_pitch_degrees(clampf(pitch_deg, -pitch_range, pitch_range))
+
+
+func is_looking_at(point: Vector3) -> bool:
+	var from := global_position
+	var forward := -global_transform.basis.z
+	if _head_pivot != null:
+		from = _head_pivot.global_position
+		forward = -_head_pivot.global_transform.basis.z
+	var to_target := point - from
+	if to_target.length_squared() < 0.0001:
+		return true
+	return forward.normalized().dot(to_target.normalized()) > 0.85
+
+
+func reset_head_look() -> void:
+	set_head_yaw_degrees(0.0)
+	set_head_pitch_degrees(0.0)
+
 func set_vision_debug_visible(value: bool) -> void:
 	if _vision_cone != null:
 		_vision_cone.visible = value
@@ -258,10 +309,16 @@ func is_alive() -> bool:
 func is_dead() -> bool:
 	return _dead
 
+
+func get_last_attacker() -> Node3D:
+	return _last_attacker
+
 ## Apply damage from combat, traps, scripts, etc. Returns the amount actually lost.
 func take_damage(amount: float, attacker: Node = null) -> float:
 	if amount <= 0.0 or _dead:
 		return 0.0
+	if attacker != null:
+		_last_attacker = attacker as Node3D
 	var before := health
 	health = maxf(health - amount, 0.0)
 	var applied := before - health
@@ -518,6 +575,65 @@ func get_mass_kg() -> float:
 		return 0.0
 	return MassUtil.mass_from_shape(collision.shape)
 
+func get_bounce_restitution() -> float:
+	if definition != null:
+		return definition.bounce_restitution
+	return -1.0
+
+func get_surface_bounciness() -> float:
+	return get_bounce_restitution()
+
+func wants_item(instance: ItemInstance) -> bool:
+	if instance == null or instance.definition == null:
+		return false
+	if instance.definition is WeaponDefinition:
+		return _ai_weapon != null and not _ai_weapon.has_weapon() and _ai != null and bool(_ai.call("is_threatened"))
+	return false
+
+
+func can_climb() -> bool:
+	return not _dead and definition != null and definition.tags.has(&"can_climb")
+
+
+func can_swim() -> bool:
+	return not _dead and definition != null and definition.tags.has(&"can_swim")
+
+
+func is_swimming() -> bool:
+	return _is_swimming
+
+
+func is_submerged() -> bool:
+	return _is_submerged
+
+
+func is_in_water() -> bool:
+	return _in_water
+
+
+func is_swim_active() -> bool:
+	return _is_swimming or _is_submerged
+
+
+func update_water_state() -> void:
+	if not can_swim():
+		_in_water = false
+		_is_swimming = false
+		_is_submerged = false
+		return
+	var feet := global_position - Vector3.UP * definition.eye_height
+	var water := WorldMaterials.query_water_body_at(get_world_3d().direct_space_state, feet)
+	_in_water = water != null
+	_water_top_y = float(water.call("get_water_top_y")) if water != null else 0.0
+	if _in_water:
+		var cam_y := global_position.y
+		_is_submerged = cam_y < _water_top_y
+		_is_swimming = absf(cam_y - _water_top_y) <= 0.3
+	else:
+		_is_swimming = false
+		_is_submerged = false
+
+
 func get_albedo() -> float:
 	return clampf(definition.albedo, 0.0, 1.0) if definition != null else 0.5
 
@@ -572,6 +688,24 @@ func get_conversation_file() -> String:
 func get_ai() -> EntityAI:
 	return _ai
 
+func is_weapon_stowed() -> bool:
+	return _ai_weapon != null and _ai_weapon.is_stowed()
+
+
+func set_weapon_stowed(value: bool) -> bool:
+	if _ai_weapon == null:
+		return false
+	_ai_weapon.set_stowed(value)
+	return true
+
+
+func toggle_weapon_stowed() -> bool:
+	if _ai_weapon == null:
+		return false
+	_ai_weapon.toggle_stowed()
+	return true
+
+
 func set_ai_locked(value: bool) -> void:
 	ai_locked = value
 
@@ -596,6 +730,52 @@ func _setup_ai() -> void:
 	)
 	_ai = ai
 
+func _setup_interactor() -> void:
+	if get_node_or_null("InventoryComponent") == null:
+		return
+	var interactor := NpcInteractor.new()
+	interactor.name = "NpcInteractor"
+	add_child(interactor)
+
+
+func equip_item(instance: ItemInstance) -> bool:
+	if _ai_weapon == null:
+		return false
+	return _ai_weapon.equip_instance(instance)
+
+
+func use_item_on(item: ItemInstance, target: Node) -> bool:
+	var node := target
+	while node != null:
+		if node.has_method("use_item"):
+			return bool(node.call("use_item", item, self))
+		node = node.get_parent()
+	return false
+
+
+func _setup_climbing() -> void:
+	if definition == null or not definition.tags.has(&"can_climb"):
+		return
+	var component := ClimbComponent.new()
+	component.name = "ClimbComponent"
+	add_child(component)
+	component.setup(self)
+	component.eye_height = definition.eye_height
+	component.climb_speed = maxf(definition.max_speed * 0.5, 0.1)
+	component.entered_climbing.connect(_on_climb_started)
+	component.exited_climbing.connect(_on_climb_stopped)
+
+
+func _on_climb_started() -> void:
+	if _ai_weapon != null:
+		_ai_weapon.push_stow_state(&"climbing")
+
+
+func _on_climb_stopped() -> void:
+	if _ai_weapon != null:
+		_ai_weapon.pop_stow_state(&"climbing")
+
+
 func _setup_ai_weapon() -> void:
 	if _ai == null:
 		return
@@ -617,29 +797,44 @@ func _setup_footsteps() -> void:
 	add_child(footsteps)
 
 func _schedule_next_bark() -> void:
-	if _bark_timer == null or definition == null:
+	if _bark_timer == null or _dead or definition == null:
 		return
 	var minimum := maxf(definition.bark_interval_min, 0.1)
 	var maximum := maxf(definition.bark_interval_max, minimum)
+	if definition is HumanoidDefinition:
+		minimum *= 2.0
+		maximum *= 2.0
 	_bark_timer.start(_rng.randf_range(minimum, maximum))
 
 func say_bark(bark_id: StringName) -> bool:
-	if definition == null or definition.bark_set == null:
+	if _dead or definition == null or definition.bark_set == null:
 		return false
 	var bark := definition.bark_set.get_bark(bark_id)
 	if bark == null:
 		return false
 	BarkManager.emit_bark(self, bark, definition.bark_visual)
+	_schedule_next_bark()
 	return true
 
 func _on_bark_timeout() -> void:
-	if definition == null or definition.bark_set == null or definition.bark_set.barks.is_empty():
+	if _dead or definition == null or definition.bark_set == null or definition.bark_set.barks.is_empty():
+		return
+	if definition is HumanoidDefinition and not _is_idle_for_timed_bark():
+		_schedule_next_bark()
 		return
 	var bark := _pick_bark()
 	if bark == null:
 		return
 	BarkManager.emit_bark(self, bark, definition.bark_visual)
 	_schedule_next_bark()
+
+func _is_idle_for_timed_bark() -> bool:
+	var ai := get_ai()
+	if ai == null:
+		return true
+	if ai.is_hostile():
+		return false
+	return ai.get_current_behavior_id() == &"idle"
 
 func _pick_bark() -> BarkLine:
 	var barks := definition.bark_set.barks

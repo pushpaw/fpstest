@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3 uid="uid://0ae3ov3iqkoo"]
+
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="1_8wmbj"]
+
+[resource]
+script = ExtResource("1_8wmbj")
+id = &"impact_metal"
+base_loudness_db = 65.0
+max_distance = 20.0
+unit_size = 4.0
+caption_key = &"sound.impact.metal"
+caption_text = "Something clanks on metal."
+caption_category = &"impact"
+tags = Array[StringName]([&"impact", &"metal"])

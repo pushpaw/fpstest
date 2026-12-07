@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="ItemInstance" format=3 uid="uid://n1mbo8vo3n36"]
+
+[ext_resource type="Resource" uid="uid://3mevq2wku1gl" path="res://items/definitions/bouncy_ball.tres" id="1_c54mf"]
+[ext_resource type="Script" uid="uid://dn5066m2jhbxf" path="res://items/item_instance.gd" id="2_ukwdw"]
+
+[resource]
+script = ExtResource("2_ukwdw")
+definition = ExtResource("1_c54mf")

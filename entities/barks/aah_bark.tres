@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="BarkLine" format=3 uid="uid://o4hg1y4y2df0"]
+
+[ext_resource type="Script" uid="uid://c17ox64ntvlvu" path="res://entities/bark_line.gd" id="1_e6e4r"]
+
+[resource]
+script = ExtResource("1_e6e4r")
+id = &"aah"
+translations = {
+"en": "Aah!"
+}
+chance_modifier = 0.0

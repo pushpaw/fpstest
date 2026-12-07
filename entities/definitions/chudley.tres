@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="HumanoidDefinition" format=3 uid="uid://bshu5ynhqcbvq"]
 
-[ext_resource type="Resource" path="res://entities/ai/humanoid_ai.tres" id="1_76lwn"]
+[ext_resource type="Resource" uid="uid://dxldvignucc38" path="res://entities/ai/humanoid_ai.tres" id="1_76lwn"]
 [ext_resource type="Resource" uid="uid://bjyt8u88co3mj" path="res://entities/barks/barks_chudley.tres" id="1_barks"]
 [ext_resource type="Script" uid="uid://bdkuagvcee528" path="res://entities/humanoid_definition.gd" id="2_humanoid"]
 [ext_resource type="Resource" path="res://sound/footsteps/humanoid_boots.tres" id="3_j06q8"]
@@ -12,7 +12,7 @@ display_name = "Chudley"
 display_name_key = &"entity.chudley.name"
 description = "The default test humanoid entity."
 description_key = &"entity.chudley.description"
-tags = Array[StringName]([&"humanoid", &"test"])
+tags = Array[StringName]([&"humanoid", &"test", &"can_swim", &"can_climb"])
 body_shape = 1
 collision_mask = 5
 color = Color(0.5, 0.68, 0.45, 1)

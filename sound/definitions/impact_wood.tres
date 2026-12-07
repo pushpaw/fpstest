@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3 uid="uid://cyplkyy53evh3"]
+
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="1_vvaho"]
+
+[resource]
+script = ExtResource("1_vvaho")
+id = &"impact_wood"
+max_distance = 20.0
+unit_size = 4.0
+caption_key = &"sound.impact.wood"
+caption_text = "Something knocks on wood."
+caption_category = &"impact"
+tags = Array[StringName]([&"impact", &"wood"])

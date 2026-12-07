@@ -29,13 +29,24 @@ var _threat_position: Vector3
 var _threat_time: float = -INF
 var _has_threat: bool = false
 var _last_reactive_bark_time: float = -INF
+var _last_novelty_bark_time: float = -INF
 var _look_around_requested: bool = false
 # Hostility is permanent once someone damages us. The last position is updated
 # whenever the target is visible so combat can chase after losing sight.
 var _hostile: bool = false
+var _threatened: bool = false
+var _hostile_permanent: bool = false
+var _last_alert_time: float = -INF
+var _alert_start_time: float = -INF
+var _hostile_was_alive: bool = false
+var _last_kill_time: float = -INF
+var _last_kill_by_me: bool = false
+var _saw_kill_time: float = -INF
 var _hostile_target: Node3D
 var _hostile_last_position: Vector3
 var _weapon_controller: AIWeaponComponent
+var _climb_component: ClimbComponent
+var _npc_interactor: NpcInteractor
 
 func _ready() -> void:
 	add_to_group("ai_agents")
@@ -75,15 +86,20 @@ func _physics_process(delta: float) -> void:
 	if _body == null or not is_instance_valid(_body) or _profile == null or _memory == null or _perception == null or _novelty == null:
 		return
 	_time += delta
+	if _body.has_method("update_water_state"):
+		_body.call("update_water_state")
 	if _is_locked():
 		_halt(delta)
 		return
 	_perception.update(now(), delta)
 	_novelty.update(now(), delta)
+	_poll_hostile_kill()
+	_check_alert_timeout()
 	_decision_timer -= delta
 	if _decision_timer <= 0.0:
 		_decision_timer = maxf(_profile.decision_interval, 0.05)
 		_select_behavior()
+		_try_contextual_interact()
 	_moving = false
 	if _current != null:
 		_current.tick(self, delta)
@@ -123,9 +139,36 @@ func notify_attacked(attacker: Node3D) -> void:
 	if attacker.has_method("is_alive") and not bool(attacker.call("is_alive")):
 		return
 	_hostile = true
+	_hostile_permanent = true
 	_hostile_target = attacker
 	_hostile_last_position = attacker.global_position
+	_become_threatened(attacker)
 	notify_threat(attacker.global_position)
+
+func is_threatened() -> bool:
+	return _threatened
+
+
+func _become_threatened(attacker: Node3D = null) -> void:
+	if attacker != null and is_instance_valid(attacker) and not _hostile:
+		_hostile = true
+		_hostile_target = attacker
+		_hostile_last_position = attacker.global_position
+	_last_alert_time = now()
+	if _threatened:
+		return
+	_threatened = true
+	_alert_start_time = now()
+	if _weapon_controller != null:
+		_weapon_controller.pop_stow_state(&"alert")
+	if _profile == null or _profile.alarm_bark_id.is_empty() or _body == null:
+		return
+	var definition: Variant = _body.get("definition")
+	if not (definition is HumanoidDefinition):
+		return
+	if _body.has_method("say_bark"):
+		_body.call("say_bark", _profile.alarm_bark_id)
+
 
 func is_hostile() -> bool:
 	return _hostile
@@ -169,9 +212,37 @@ func get_memory() -> AIMemory:
 ## Bundle short-term memory and novelty together: both belong to this entity and
 ## should be restored as one unit when save/load is added.
 func get_save_data() -> Dictionary:
+	var hostile_path := ""
+	var scene := get_tree().current_scene if is_inside_tree() else null
+	if _hostile_target != null and is_instance_valid(_hostile_target) and scene != null:
+		hostile_path = str(scene.get_path_to(_hostile_target))
+		if hostile_path.begins_with(".."):
+			hostile_path = ""
+	var behavior_copy := {}
+	for key in _behavior_states.keys():
+		var state_value: Variant = _behavior_states[key]
+		if state_value is Dictionary:
+			var state_copy := (state_value as Dictionary).duplicate(true)
+			state_copy.erase("rng")
+			behavior_copy[key] = state_copy
 	return {
 		"memory": _memory.get_save_data() if _memory != null else [],
 		"novelty": _novelty.get_save_data() if _novelty != null else {},
+		"hostile": _hostile,
+		"hostile_permanent": _hostile_permanent,
+		"threatened": _threatened,
+		"alert_age": _age_since(_last_alert_time),
+		"alert_start_age": _age_since(_alert_start_time),
+		"last_kill_age": _age_since(_last_kill_time),
+		"saw_kill_age": _age_since(_saw_kill_time),
+		"last_kill_by_me": _last_kill_by_me,
+		"hostile_target_path": hostile_path,
+		"hostile_position": _hostile_last_position,
+		"desired_target": _desired_target,
+		"desired_speed_scale": _desired_speed_scale,
+		"moving": _moving,
+		"current_behavior": String(get_current_behavior_id()),
+		"behavior_states": behavior_copy,
 	}
 
 func apply_save_data(data: Dictionary) -> void:
@@ -181,6 +252,47 @@ func apply_save_data(data: Dictionary) -> void:
 	var saved_novelty: Variant = data.get("novelty", {})
 	if _novelty != null and saved_novelty is Dictionary:
 		_novelty.apply_save_data(saved_novelty)
+	_hostile = bool(data.get("hostile", false))
+	_hostile_permanent = bool(data.get("hostile_permanent", false))
+	_threatened = bool(data.get("threatened", false))
+	_last_alert_time = _time_from_age(float(data.get("alert_age", -1.0)))
+	_alert_start_time = _time_from_age(float(data.get("alert_start_age", -1.0)))
+	_last_kill_time = _time_from_age(float(data.get("last_kill_age", -1.0)))
+	_saw_kill_time = _time_from_age(float(data.get("saw_kill_age", -1.0)))
+	_last_kill_by_me = bool(data.get("last_kill_by_me", false))
+	_hostile_target = null
+	var target_path := str(data.get("hostile_target_path", ""))
+	if not target_path.is_empty():
+		var scene := get_tree().current_scene if is_inside_tree() else null
+		if scene != null:
+			_hostile_target = scene.get_node_or_null(NodePath(target_path)) as Node3D
+	var hostile_position: Variant = data.get("hostile_position", Vector3.ZERO)
+	_hostile_last_position = hostile_position if hostile_position is Vector3 else Vector3.ZERO
+	var desired: Variant = data.get("desired_target", _spawn_position)
+	_desired_target = desired if desired is Vector3 else _spawn_position
+	_desired_speed_scale = float(data.get("desired_speed_scale", 1.0))
+	_moving = bool(data.get("moving", false))
+	_behavior_states.clear()
+	var states: Variant = data.get("behavior_states", {})
+	if states is Dictionary:
+		for key in states.keys():
+			var value: Variant = states[key]
+			if value is Dictionary:
+				var state_copy := (value as Dictionary).duplicate(true)
+				state_copy.erase("rng")
+				_behavior_states[StringName(str(key))] = state_copy
+			else:
+				_behavior_states[StringName(str(key))] = {}
+
+func _age_since(timestamp: float) -> float:
+	if timestamp <= -1.0e30:
+		return -1.0
+	return maxf(_time - timestamp, 0.0)
+
+func _time_from_age(age: float) -> float:
+	if age < 0.0:
+		return -INF
+	return _time - age
 
 func get_latest_perception_event() -> Dictionary:
 	return _memory.get_latest() if _memory != null else {}
@@ -223,6 +335,11 @@ func get_head_turn_range_degrees() -> float:
 func set_head_yaw_degrees(value: float) -> void:
 	if _body != null and _body.has_method("set_head_yaw_degrees"):
 		_body.call("set_head_yaw_degrees", value)
+
+
+func set_head_pitch_degrees(value: float) -> void:
+	if _body != null and _body.has_method("set_head_pitch_degrees"):
+		_body.call("set_head_pitch_degrees", value)
 
 func request_look_around() -> void:
 	_look_around_requested = true
@@ -330,7 +447,147 @@ func _select_behavior() -> void:
 	if _current != null:
 		_current.enter(self)
 
+func _is_body_swim_active() -> bool:
+	return _body != null and _body.has_method("is_swimming") and (bool(_body.call("is_swimming")) or bool(_body.call("is_submerged")))
+
+
+func _scale_desired_for_water(desired: Vector3) -> Vector3:
+	if _body == null or not _body.has_method("can_swim") or not bool(_body.call("can_swim")):
+		return desired
+	if _is_body_swim_active():
+		var forward := -_body.global_transform.basis.z
+		forward.y = 0.0
+		if forward.length_squared() < 0.0001:
+			return desired * 0.25
+		forward = forward.normalized()
+		var right := forward.cross(Vector3.UP)
+		var fwd_comp := desired.dot(forward)
+		var side_comp := desired.dot(right)
+		var fwd_scale := 0.5 if fwd_comp >= 0.0 else 0.25
+		return right * side_comp * 0.25 + forward * fwd_comp * fwd_scale
+	if _body.has_method("is_in_water") and bool(_body.call("is_in_water")):
+		return desired * 0.5
+	return desired
+
+
+func _get_npc_interactor() -> NpcInteractor:
+	if _npc_interactor == null and _body != null:
+		_npc_interactor = _body.get_node_or_null("NpcInteractor") as NpcInteractor
+	return _npc_interactor
+
+
+func _try_contextual_interact() -> void:
+	var interactor := _get_npc_interactor()
+	if interactor != null:
+		interactor.try_interact()
+
+
+func _get_climb_component() -> ClimbComponent:
+	if _climb_component == null and _body != null:
+		_climb_component = _body.get_node_or_null("ClimbComponent") as ClimbComponent
+	return _climb_component
+
+
+func _apply_climb_movement(delta: float, climb: ClimbComponent) -> void:
+	var desired3d := Vector3.ZERO
+	if _moving:
+		var to_target := _desired_target - _body.global_position
+		if to_target.length_squared() > 0.001:
+			var flat := to_target
+			flat.y = 0.0
+			if flat.length_squared() > 0.001:
+				_rotate_towards(flat.normalized(), delta)
+			desired3d = to_target.normalized() * _max_speed * _desired_speed_scale
+	climb.update_climbing(delta, desired3d)
+
+
+func _try_auto_enter_climb(desired: Vector3) -> bool:
+	var climb := _get_climb_component()
+	if climb == null or _body == null or desired.length_squared() < 0.0001:
+		return false
+	if _is_body_swim_active():
+		return false
+	if _body.has_method("is_dead") and bool(_body.call("is_dead")):
+		return false
+	var dir := desired.normalized()
+	var from := _body.global_position + Vector3.UP * 0.2
+	var space := _body.get_world_3d().direct_space_state
+	if space == null:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * 1.2)
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.exclude = [_body.get_rid()]
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return false
+	var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
+	var n := hit_normal.normalized()
+	if n.length_squared() < 0.0001 or absf(n.y) > 0.7:
+		return false
+	var hit_position: Vector3 = hit.get("position", from)
+	var node := hit.get("collider") as Node
+	var climb_body: Node3D = null
+	while node != null:
+		if node.has_method("is_climbable") and bool(node.call("is_climbable")):
+			climb_body = node as Node3D
+			break
+		node = node.get_parent()
+	if climb_body == null:
+		return false
+	var target_above := _desired_target.y > _body.global_position.y + 0.5
+	var target_beyond := _body.global_position.distance_to(_desired_target) > from.distance_to(hit_position) + 0.3
+	if not target_above and not target_beyond:
+		return false
+	return climb.try_enter(climb_body, hit_position, n)
+
+
+func _try_auto_enter_climb_descent() -> bool:
+	var climb := _get_climb_component()
+	if climb == null or _body == null or _is_body_swim_active():
+		return false
+	if _body.has_method("is_dead") and bool(_body.call("is_dead")):
+		return false
+	if _desired_target.y > _body.global_position.y - 0.3:
+		return false
+	var space := _body.get_world_3d().direct_space_state
+	if space == null:
+		return false
+	var from := _body.global_position + Vector3.UP * 0.1
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 2.2)
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.exclude = [_body.get_rid()]
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return false
+	var hit_normal: Vector3 = hit.get("normal", Vector3.ZERO)
+	if hit_normal.normalized().y < 0.7:
+		return false
+	var hit_position: Vector3 = hit.get("position", from)
+	var node := hit.get("collider") as Node
+	var climb_body: Node3D = null
+	while node != null:
+		if node.has_method("is_climbable") and bool(node.call("is_climbable")):
+			climb_body = node as Node3D
+			break
+		node = node.get_parent()
+	if climb_body == null:
+		return false
+	var face_normal: Vector3 = ClimbComponent.resolve_climb_face_normal(climb_body, hit_position)
+	if face_normal.length_squared() < 0.0001 or absf(face_normal.y) > 0.7:
+		return false
+	var edge_point: Vector3 = ClimbComponent.compute_top_edge_point(climb_body, hit_position, face_normal)
+	return climb.begin_descent(climb_body, edge_point, face_normal)
+
+
 func _apply_movement(delta: float) -> void:
+	var climb := _get_climb_component()
+	if climb != null and climb.is_climbing():
+		_apply_climb_movement(delta, climb)
+		return
 	var desired := Vector3.ZERO
 	if _moving:
 		var to_target := _desired_target - _body.global_position
@@ -339,14 +596,27 @@ func _apply_movement(delta: float) -> void:
 			var direction := to_target.normalized()
 			_rotate_towards(direction, delta)
 			desired = direction * _max_speed * _desired_speed_scale
+	desired = _scale_desired_for_water(desired)
+	if _moving and desired.length_squared() > 0.001 and _try_auto_enter_climb(desired):
+		_apply_climb_movement(delta, _get_climb_component())
+		return
+	if _moving and _try_auto_enter_climb_descent():
+		_apply_climb_movement(delta, _get_climb_component())
+		return
 	var horizontal := Vector3(_body.velocity.x, 0.0, _body.velocity.z)
 	horizontal = horizontal.move_toward(desired, _acceleration * delta)
 	_body.velocity.x = horizontal.x
 	_body.velocity.z = horizontal.z
 	_apply_gravity(delta)
+	if _body.is_on_floor():
+		DropUtil.try_step_up(_body, _body.velocity * delta)
 	_body.move_and_slide()
 
 func _halt(delta: float) -> void:
+	var climb := _get_climb_component()
+	if climb != null and climb.is_climbing():
+		climb.update_climbing(delta, Vector3.ZERO)
+		return
 	var horizontal := Vector3(_body.velocity.x, 0.0, _body.velocity.z)
 	horizontal = horizontal.move_toward(Vector3.ZERO, _acceleration * delta)
 	_body.velocity.x = horizontal.x
@@ -362,6 +632,9 @@ func _rotate_towards(direction: Vector3, delta: float, speed_override: float = -
 	_body.rotation.y = lerp_angle(_body.rotation.y, target_yaw, clampf(speed * delta, 0.0, 1.0))
 
 func _apply_gravity(delta: float) -> void:
+	if _is_body_swim_active():
+		_body.velocity.y = 0.0
+		return
 	if not _body.is_on_floor():
 		_body.velocity.y -= GRAVITY * _gravity_scale * delta
 	elif _body.velocity.y < 0.0:
@@ -371,12 +644,85 @@ func _is_locked() -> bool:
 	var locked: Variant = _body.get("ai_locked")
 	return locked == true
 
+func _poll_hostile_kill() -> void:
+	if _hostile_target == null or not is_instance_valid(_hostile_target):
+		_hostile_was_alive = false
+		return
+	var alive := true
+	if _hostile_target.has_method("is_dead"):
+		alive = not bool(_hostile_target.call("is_dead"))
+	if alive:
+		_hostile_was_alive = true
+		return
+	if _hostile_was_alive:
+		_last_kill_time = now()
+		var killer: Variant = null
+		if _hostile_target.has_method("get_last_attacker"):
+			killer = _hostile_target.call("get_last_attacker")
+		_last_kill_by_me = killer == _body
+		if not _last_kill_by_me:
+			_saw_kill_time = now()
+	_hostile_was_alive = false
+
+
+func _check_alert_timeout() -> void:
+	if not _threatened or _profile == null:
+		return
+	if now() - _last_alert_time >= _profile.alert_timeout_seconds:
+		_exit_alert()
+
+
+func _exit_alert() -> void:
+	if not _threatened:
+		return
+	_threatened = false
+	var victory := _last_kill_time >= _alert_start_time or _saw_kill_time >= _alert_start_time or _sees_trigger_corpse()
+	if _body != null and _body.has_method("say_bark"):
+		if victory and _profile != null and not _profile.victory_bark_id.is_empty():
+			_body.call("say_bark", _profile.victory_bark_id)
+		elif _profile != null and not _profile.relief_bark_id.is_empty():
+			_body.call("say_bark", _profile.relief_bark_id)
+	if _weapon_controller != null:
+		_weapon_controller.push_stow_state(&"alert")
+	if not _hostile_permanent:
+		_hostile = false
+		_hostile_target = null
+		_hostile_last_position = Vector3.ZERO
+
+
+func _sees_trigger_corpse() -> bool:
+	if _perception == null or _body == null:
+		return false
+	for node in get_tree().get_nodes_in_group("entities"):
+		var entity := node as Entity
+		if entity == null or entity == _body or not is_instance_valid(entity):
+			continue
+		if not entity.is_dead():
+			continue
+		if not bool(_perception.call("is_visible", entity)):
+			continue
+		var tags := _target_tags(entity)
+		if tags.has(&"rat"):
+			return true
+		if _profile != null:
+			for feared in _profile.feared_tags:
+				if tags.has(feared):
+					return true
+	return false
+
+
 func _on_target_visible(target: Node3D) -> void:
 	if not is_instance_valid(target):
 		return
 	# Combat target tracking is separate from the fear reaction below.
 	if target == _hostile_target:
 		_hostile_last_position = target.global_position
+		if not target.has_method("is_alive") or bool(target.call("is_alive")):
+			_hostile_was_alive = true
+			_become_threatened(target)
+	var visible_tags := _target_tags(target)
+	if visible_tags.has(&"rat") and (not target.has_method("is_alive") or bool(target.call("is_alive"))):
+		_become_threatened(target)
 	if _profile == null or _profile.feared_tags.is_empty():
 		return
 	if target.has_method("is_alive") and not bool(target.call("is_alive")):
@@ -416,6 +762,8 @@ func get_novelty_snapshot() -> Array[Dictionary]:
 func _on_target_seen(target: Node3D, distance: float) -> void:
 	if _novelty == null or target == null or not is_instance_valid(target):
 		return
+	var key := _novelty.sight_key(target.get_instance_id())
+	var is_new := not _novelty.has_key(key)
 	_novelty.observe_sight(
 		target.get_instance_id(),
 		_target_tags(target),
@@ -423,11 +771,33 @@ func _on_target_seen(target: Node3D, distance: float) -> void:
 		now(),
 		_target_name(target)
 	)
+	if is_new:
+		_maybe_bark_novelty(key)
 
 func _on_stimulus_heard(event: SoundEvent, distance: float) -> void:
 	if _novelty == null or event == null:
 		return
+	var key := _novelty.sound_key(event)
+	var is_new := not _novelty.has_key(key)
 	_novelty.observe_sound(event, distance, now())
+	if is_new:
+		_maybe_bark_novelty(key)
+
+
+func _maybe_bark_novelty(key: String) -> void:
+	if key.is_empty() or _novelty == null or _profile == null or _body == null or not is_instance_valid(_body):
+		return
+	if _profile.novelty_bark_id.is_empty():
+		return
+	var definition: Variant = _body.get("definition")
+	if not (definition is HumanoidDefinition):
+		return
+	if _novelty.current_for_key(key) < _profile.novelty_bark_threshold:
+		return
+	if now() - _last_novelty_bark_time < _profile.reactive_bark_cooldown:
+		return
+	if _body.has_method("say_bark") and bool(_body.call("say_bark", _profile.novelty_bark_id)):
+		_last_novelty_bark_time = now()
 
 ## ConversationManager emits this after unlocking us. Lower familiarity for the
 ## player so a talk has a lasting effect even though the AI was paused throughout.

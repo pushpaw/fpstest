@@ -3,7 +3,6 @@ extends Node
 ## Watches actual grounded movement and emits one footstep per gait length.
 ## Distance-based timing means faster movement automatically means faster steps.
 
-## Reserved for the future material system. It should add a per-surface gain.
 @export var surface_gain_db: float = 0.0
 
 @export var profile: FootstepProfile
@@ -43,16 +42,20 @@ func _physics_process(_delta: float) -> void:
 		_emit_step(body)
 
 func _emit_step(body: CharacterBody3D) -> void:
-	var step := _pick_sound()
+	var material := _query_ground_material(body)
+	var step := _pick_sound(material)
 	if step == null:
 		return
-	var gain := profile.base_gain_db + _get_crouch_gain(body) + _get_surface_gain_db(body)
-	SoundManager.emit_sound(step, body, gain, {
-		"position": body.global_position + profile.sound_offset,
-	})
+	var gain := profile.base_gain_db + _get_crouch_gain(body) + _get_surface_gain_db(material)
+	var overrides := {"position": body.global_position + profile.sound_offset}
+	if material != null and not material.id.is_empty():
+		overrides["tags"] = [material.id]
+	SoundManager.emit_sound(step, body, gain, overrides)
 
-func _pick_sound() -> SoundDefinition:
+func _pick_sound(material: WorldMaterial) -> SoundDefinition:
 	var sounds := profile.step_sounds
+	if material != null and not material.footstep_sounds.is_empty():
+		sounds = material.footstep_sounds
 	var index := _rng.randi_range(0, sounds.size() - 1)
 	# Avoid repeating the same variant back-to-back when we have options.
 	if sounds.size() > 1 and index == _last_sound_index:
@@ -66,10 +69,35 @@ func _get_crouch_gain(body: CharacterBody3D) -> float:
 	var amount := clampf(float(body.call("get_crouch_amount")), 0.0, 1.0)
 	return lerpf(0.0, profile.crouch_gain_db, amount)
 
-## Future material hook: raycast down, look up the surface material, and return
-## its gain here. For now the exported value is just a manual override.
-func _get_surface_gain_db(_body: CharacterBody3D) -> float:
-	return surface_gain_db
+func _get_surface_gain_db(material: WorldMaterial) -> float:
+	var gain := surface_gain_db
+	if material != null:
+		gain += material.footstep_gain_db
+	return gain
+
+
+func _query_ground_material(body: CharacterBody3D) -> WorldMaterial:
+	if body == null:
+		return null
+	var space := body.get_world_3d().direct_space_state
+	if space == null:
+		return null
+	if profile != null:
+		var water := WorldMaterials.query_water_body_at(space, body.global_position + profile.sound_offset)
+		if water != null:
+			var water_material: Variant = water.call("get_world_material")
+			if water_material is WorldMaterial:
+				return water_material
+	var from := body.global_position + Vector3.UP * 1.0
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0)
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.exclude = [body.get_rid()]
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return null
+	return WorldMaterials.query_assigned(hit.get("collider") as Node)
 
 func _get_body() -> CharacterBody3D:
 	return get_parent() as CharacterBody3D

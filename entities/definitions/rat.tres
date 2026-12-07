@@ -1,9 +1,9 @@
-[gd_resource type="Resource" script_class="EntityDefinition" format=3]
+[gd_resource type="Resource" script_class="EntityDefinition" format=3 uid="uid://xfp5ph7ir3xq"]
 
-[ext_resource type="Script" path="res://entities/entity_definition.gd" id="1_entity"]
-[ext_resource type="Resource" path="res://entities/ai/rat_ai.tres" id="2_ai"]
+[ext_resource type="Script" uid="uid://b6w4e874dni8e" path="res://entities/entity_definition.gd" id="1_entity"]
+[ext_resource type="Resource" uid="uid://dbv1yys5ybcg6" path="res://entities/ai/rat_ai.tres" id="2_ai"]
 [ext_resource type="Resource" path="res://sound/footsteps/rat.tres" id="3_feet"]
-[ext_resource type="Resource" path="res://entities/barks/barks_rat.tres" id="4_barks"]
+[ext_resource type="Resource" uid="uid://cmneh763pnns5" path="res://entities/barks/barks_rat.tres" id="4_barks"]
 
 [resource]
 script = ExtResource("1_entity")
@@ -12,7 +12,7 @@ display_name = "Rat"
 display_name_key = &"entity.rat.name"
 description = "A small, cautious animal."
 description_key = &"entity.rat.description"
-tags = Array[StringName]([&"rat", &"animal"])
+tags = Array[StringName]([&"rat", &"animal", &"can_swim"])
 body_shape = 3
 body_radius = 0.05
 eye_height = 0.05
@@ -20,16 +20,11 @@ headroom = 0.05
 body_size = Vector3(0.1, 0.1, 0.2)
 collision_mask = 5
 color = Color(0.45, 0.35, 0.25, 1)
-movement_mode = 0
 max_speed = 2.0
-acceleration = 20.0
 turn_speed = 12.0
-jump_velocity = 0.0
-gravity_scale = 1.0
-camera_enabled = false
-max_health = 5.0
 bark_set = ExtResource("4_barks")
 timed_barks = false
+max_health = 5.0
 ai_profile = ExtResource("2_ai")
 footstep_profile = ExtResource("3_feet")
 corpse_pickup_enabled = true

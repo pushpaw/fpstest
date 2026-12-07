@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="BarkLine" format=3 uid="uid://40mw0itjyhbs"]
+
+[ext_resource type="Script" uid="uid://c17ox64ntvlvu" path="res://entities/bark_line.gd" id="1_sfse2"]
+
+[resource]
+script = ExtResource("1_sfse2")
+id = &"victory"
+translations = {
+"en": "That must have been the last one."
+}
+chance_modifier = 0.0

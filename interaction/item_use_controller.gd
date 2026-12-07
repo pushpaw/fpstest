@@ -22,6 +22,23 @@ func _ready() -> void:
 func is_active() -> bool:
 	return _active
 
+func _process(_delta: float) -> void:
+	if _active or _prompt == null:
+		return
+	var text := _get_interaction_prompt_text()
+	_prompt.visible = not text.is_empty()
+	if _prompt.visible:
+		_prompt.text = text
+
+func _get_interaction_prompt_text() -> String:
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null:
+		return ""
+	var interactor := player.get_node_or_null("Interactor")
+	if interactor == null or not interactor.has_method("get_interaction_prompt_text"):
+		return ""
+	return str(interactor.call("get_interaction_prompt_text"))
+
 func begin(item: ItemInstance, player: CharacterBody3D = null) -> bool:
 	if item == null or item.definition == null or not item.definition.usable:
 		return false

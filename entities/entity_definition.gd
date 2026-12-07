@@ -26,6 +26,7 @@ enum MovementMode { GROUNDED, FLYING, SWIMMING, STATIONARY }
 @export_range(0.0, 100000.0, 0.1) var mass_kg: float = 0.0
 @export_flags_3d_physics var collision_layer: int = 1
 @export_flags_3d_physics var collision_mask: int = 1
+@export_range(0.0, 1.0, 0.01) var bounce_restitution: float = 0.7
 
 @export_group("Visual")
 @export var model_scene: PackedScene
@@ -55,6 +56,7 @@ enum MovementMode { GROUNDED, FLYING, SWIMMING, STATIONARY }
 @export_group("Vision")
 ## Maximum yaw the head can sweep away from the body during look-around.
 @export_range(0.0, 180.0, 1.0) var head_turn_range_degrees: float = 0.0
+@export_range(0.0, 180.0, 1.0) var head_pitch_range_degrees: float = 0.0
 
 @export_group("Barks")
 @export var bark_set: BarkSet

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3 uid="uid://6owkhxkjgx8a"]
+
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="1_guvro"]
+
+[resource]
+script = ExtResource("1_guvro")
+id = &"footstep_stone_02"
+max_distance = 20.0
+unit_size = 4.0
+priority = -10
+caption_key = &"sound.footstep.stone"
+caption_text = "Footsteps on stone."
+caption_category = &"footsteps"
+caption_priority = 1
+tags = Array[StringName]([&"footsteps", &"stone"])

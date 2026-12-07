@@ -61,6 +61,12 @@ func emit_sound(definition: SoundDefinition, source: Node3D = null, gain_db: flo
 			var source_tag := StringName(tag)
 			if not event.tags.has(source_tag):
 				event.tags.append(source_tag)
+	var extra_tags: Variant = overrides.get("tags", [])
+	if extra_tags is Array:
+		for tag in extra_tags:
+			var extra_tag := StringName(tag)
+			if not event.tags.has(extra_tag):
+				event.tags.append(extra_tag)
 	event.time = _time
 	if event.stream != null:
 		_play_voice(event)

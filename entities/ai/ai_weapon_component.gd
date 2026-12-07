@@ -16,6 +16,8 @@ const UNARMED_RANGE := 1.8
 const UNARMED_COOLDOWN := 0.8
 const FLASH_TIME := 0.05
 
+signal stowed_changed(stowed: bool)
+
 ## The AI will not try to shoot farther than this, even if the attack data does.
 @export_range(1.0, 100.0, 0.1) var max_engage_range: float = 18.0
 
@@ -34,6 +36,9 @@ var _flash: MeshInstance3D
 var _flash_time: float = -INF
 var _exclude_rids: Array[RID] = []
 var _enabled: bool = true
+var _stowed: bool = false
+var _stow_requests: Dictionary = {}
+var _stowed_before_requests: bool = false
 # Combat skill state lives here so each actor can track a target separately even
 # though the AIProfile resource is shared.
 var _tracked_target: Node3D
@@ -49,6 +54,9 @@ func setup(body: CharacterBody3D, inventory: Inventory, profile: AIProfile = nul
 	_profile = profile
 	_exclude_rids = _collect_collision_rids(body)
 	_equip_from_inventory()
+	if _inventory != null and not _inventory.item_added.is_connected(_on_inventory_item_added):
+		_inventory.item_added.connect(_on_inventory_item_added)
+		_inventory.item_removed.connect(_on_inventory_item_removed)
 	set_physics_process(true)
 
 func shutdown() -> void:
@@ -61,6 +69,10 @@ func _physics_process(delta: float) -> void:
 	if not _enabled or _body == null or not is_instance_valid(_body):
 		return
 	_time += delta
+	if _is_body_swimming():
+		push_stow_state(&"swimming")
+	elif has_stow_state(&"swimming"):
+		pop_stow_state(&"swimming")
 	if _state != null and _inventory != null:
 		if _state.process(_time, _inventory):
 			_sync_item()
@@ -188,8 +200,54 @@ func has_ranged_ammo() -> bool:
 			return _state.get_ammo_in_reserve(_inventory) >= attack.ammo_cost
 	return true
 
+func is_stowed() -> bool:
+	return _stowed
+
+
+func set_stowed(value: bool) -> void:
+	if _stowed == value:
+		return
+	_stowed = value
+	if _weapon_model != null:
+		_weapon_model.visible = not _stowed
+	if _stowed and _flash != null:
+		_flash.visible = false
+	stowed_changed.emit(_stowed)
+
+
+func toggle_stowed() -> void:
+	set_stowed(not _stowed)
+
+
+func push_stow_state(reason: StringName) -> void:
+	if reason.is_empty() or _stow_requests.has(reason):
+		return
+	if _stow_requests.is_empty():
+		_stowed_before_requests = _stowed
+	_stow_requests[reason] = true
+	set_stowed(true)
+
+
+func pop_stow_state(reason: StringName) -> void:
+	if not _stow_requests.has(reason):
+		return
+	_stow_requests.erase(reason)
+	if _stow_requests.is_empty():
+		set_stowed(_stowed_before_requests)
+
+
+func has_stow_state(reason: StringName) -> bool:
+	return _stow_requests.has(reason)
+
+
+func _is_body_swimming() -> bool:
+	return _body != null and _body.has_method("is_swimming") and (bool(_body.call("is_swimming")) or bool(_body.call("is_submerged")))
+
+
 func try_primary_at(target: Node3D) -> bool:
 	if not _enabled or target == null or not is_instance_valid(target):
+		return false
+	if _stowed or _is_body_swimming():
 		return false
 	if _definition == null or _state == null or _definition.primary_attack == null:
 		return false
@@ -220,6 +278,8 @@ func try_primary_at(target: Node3D) -> bool:
 
 func try_melee_at(target: Node3D) -> bool:
 	if not _enabled or target == null or not is_instance_valid(target):
+		return false
+	if _stowed or _is_body_swimming():
 		return false
 	if _definition != null and _definition.melee_attack != null and _state != null:
 		if not _state.melee_attack(_time):
@@ -252,21 +312,61 @@ func get_debug_state() -> Dictionary:
 		"tracking": _tracked_target != null,
 	}
 
+func equip_instance(instance: ItemInstance) -> bool:
+	if instance == null or _inventory == null or not _inventory.items.has(instance):
+		return false
+	if not (instance.definition is WeaponDefinition):
+		return false
+	if _item == instance:
+		return true
+	_clear_weapon()
+	_item = instance
+	_definition = instance.definition as WeaponDefinition
+	_state = WeaponState.new()
+	_state.setup(_definition)
+	if instance.state.has("magazine_ammo"):
+		_state.set_magazine_ammo(int(instance.state["magazine_ammo"]))
+	_burst_remaining = 0
+	_build_weapon_model()
+	return true
+
+
+func unequip() -> void:
+	_clear_weapon()
+
+
+func _clear_weapon() -> void:
+	_sync_item()
+	if _weapon_model != null and is_instance_valid(_weapon_model):
+		if _weapon_model.get_parent() != null:
+			_weapon_model.get_parent().remove_child(_weapon_model)
+		_weapon_model.free()
+	_weapon_model = null
+	_muzzle = null
+	_flash = null
+	_item = null
+	_definition = null
+	_state = null
+	clear_combat_target()
+
+
+func _on_inventory_item_added(item: ItemInstance, _amount: int) -> void:
+	if item != null and item.definition is WeaponDefinition and _item != item:
+		equip_instance(item)
+
+
+func _on_inventory_item_removed(item: ItemInstance, _amount: int) -> void:
+	if _item != null and item == _item:
+		_clear_weapon()
+		_equip_from_inventory()
+
+
 func _equip_from_inventory() -> void:
 	if _inventory == null:
 		return
 	for item in _inventory.items:
-		var instance := item as ItemInstance
-		if instance == null or not instance.definition is WeaponDefinition:
-			continue
-		_item = instance
-		_definition = instance.definition as WeaponDefinition
-		_state = WeaponState.new()
-		_state.setup(_definition)
-		if instance.state.has("magazine_ammo"):
-			_state.set_magazine_ammo(int(instance.state["magazine_ammo"]))
-		_build_weapon_model()
-		return
+		if equip_instance(item):
+			return
 
 func _sync_item() -> void:
 	if _item != null and _state != null:
@@ -407,6 +507,9 @@ func _target_point(target: Node3D) -> Vector3:
 	var player_body := target.get_node_or_null("PlayerBody/DamageRegion") as Node3D
 	if player_body != null:
 		return player_body.global_position
+	var collision := target.get_node_or_null("Collision") as CollisionShape3D
+	if collision != null:
+		return collision.global_position
 	return target.global_position + Vector3.DOWN * 0.35
 
 func _muzzle_position() -> Vector3:
@@ -493,6 +596,7 @@ func _build_weapon_model() -> void:
 	_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flash.visible = false
 	_muzzle.add_child(_flash)
+	_weapon_model.visible = not _stowed
 
 func _add_box(size: Vector3, position: Vector3, material: Material) -> void:
 	var mesh_instance := MeshInstance3D.new()

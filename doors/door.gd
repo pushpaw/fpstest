@@ -148,13 +148,17 @@ func _physics_process(delta: float) -> void:
 		return
 	var target := 1.0 if _open_target else 0.0
 	_progress = move_toward(_progress, target, delta / maxf(open_duration, 0.01))
+	_apply_panel_transform()
+	if is_equal_approx(_progress, target):
+		_moving = false
+
+func _apply_panel_transform() -> void:
+	if panel == null:
+		return
 	var eased := _progress * _progress * (3.0 - 2.0 * _progress)
 	if door_type == DoorType.SLIDING:
 		panel.global_transform = _closed_transform.interpolate_with(_open_transform, eased)
 	else:
-		# Rotate around the hinge every frame. Interpolating the whole transform
-		# would make the pivot slide between start/end and the door would look
-		# like it is orbiting some other point.
 		var angle := deg_to_rad(open_angle_degrees) * eased
 		var about_hinge := (
 			Transform3D(Basis.IDENTITY, _hinge_pivot)
@@ -162,8 +166,17 @@ func _physics_process(delta: float) -> void:
 			* Transform3D(Basis.IDENTITY, -_hinge_pivot)
 		)
 		panel.global_transform = about_hinge * _closed_transform
-	if is_equal_approx(_progress, target):
-		_moving = false
+
+func apply_saved_state(saved_locked: bool, saved_progress: float, saved_open_target: bool) -> void:
+	is_locked = saved_locked
+	_progress = clampf(saved_progress, 0.0, 1.0)
+	_open_target = saved_open_target
+	_moving = false
+	_picking = false
+	if _pick_timer != null and is_instance_valid(_pick_timer):
+		_pick_timer.queue_free()
+		_pick_timer = null
+	_apply_panel_transform()
 
 func _target_progress() -> float:
 	return 1.0 if _open_target else 0.0

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://be1i8xhqeh3j3"]
+
+[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_5n3g8"]
+[ext_resource type="Resource" uid="uid://byj7y3yfnm3gq" path="res://items/throw/impact_flash.tres" id="2_4fdih"]
+[ext_resource type="Resource" uid="uid://bcbeq35bmmlo3" path="res://items/throw/default_trajectory.tres" id="3_37ns0"]
+
+[resource]
+script = ExtResource("1_5n3g8")
+id = &"test_grenade"
+display_name = "Test Grenade"
+display_name_key = &"item.test_grenade.name"
+description = "A small throwable test grenade. Press LMB while equipped to throw it."
+description_key = &"item.test_grenade.description"
+max_stack = 5
+tags = Array[StringName]([&"throwable", &"grenade"])
+color = Color(0.28, 0.55, 0.24, 1)
+world_size = 0.12
+mass_kg = 0.4
+throwable = true
+throw_trajectory = ExtResource("3_37ns0")
+throw_impact_behavior = ExtResource("2_4fdih")

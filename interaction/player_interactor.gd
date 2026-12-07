@@ -60,6 +60,7 @@ const MAX_GROUND_DRAG_STEPS := 10
 @onready var inventory_component: InventoryComponent = player.get_node_or_null("InventoryComponent") as InventoryComponent
 @onready var equipment_component: EquipmentComponent = player.get_node_or_null("Equipment") as EquipmentComponent
 @onready var world_items_parent: Node3D = get_node_or_null(world_items_parent_path) as Node3D
+@onready var throw_component: ThrowComponent = player.get_node_or_null("Throw") as ThrowComponent
 
 var held_item: WorldItem
 var dragged_corpse: Entity
@@ -106,7 +107,7 @@ func _physics_process(delta: float) -> void:
 		_update_corpse_drag()
 		if Input.is_action_just_pressed(hold_action):
 			_release_corpse()
-	elif Input.is_action_just_pressed(hold_action):
+	elif Input.is_action_just_pressed(hold_action) and not _is_player_climbing():
 		_try_grab()
 	_sync_z_hold_stow()
 	_handle_interact_input(delta)
@@ -119,6 +120,8 @@ func _physics_process(delta: float) -> void:
 			equipment_component.toggle_stowed()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _handle_throw_input(event):
+		return
 	if _handle_rotate_input(event):
 		return
 	if not InteractionMenu.is_open():
@@ -142,6 +145,10 @@ func _handle_interact_input(delta: float) -> void:
 	if InteractionMenu.is_open():
 		_interact_holding = false
 		return
+	if _is_player_climbing():
+		if Input.is_action_just_pressed(interact_action):
+			player.call("exit_climbing", false)
+		return
 	if Input.is_action_just_pressed(interact_action):
 		_interact_holding = true
 		_interact_hold_time = 0.0
@@ -159,11 +166,96 @@ func _handle_interact_input(delta: float) -> void:
 func _try_interact_default() -> void:
 	var component := _find_focused_interaction_component()
 	if component == null:
+		_try_enter_climbing()
 		return
 	var actions := component.get_available_interactions(_make_context())
 	if actions.is_empty():
 		return
 	_execute_action(component, actions[0])
+
+func _is_player_climbing() -> bool:
+	return player != null and player.has_method("is_climbing") and bool(player.call("is_climbing"))
+
+
+func _try_enter_climbing() -> bool:
+	var found := _find_focused_climbable()
+	if not found.is_empty() and player != null and player.has_method("enter_climbing"):
+		if bool(player.call("enter_climbing", found["body"], found["point"], found["normal"])):
+			return true
+	return _try_begin_climb_descent()
+
+
+func _find_focused_climbable() -> Dictionary:
+	if camera == null or player == null:
+		return {}
+	var from := camera.global_position
+	var to := from + -camera.global_transform.basis.z * interaction_ray_length
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = interaction_collision_mask
+	query.collide_with_areas = true
+	query.collide_with_bodies = true
+	query.exclude = [player.get_rid()]
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return {}
+	var hit_position: Vector3 = hit.get("position", to)
+	if from.distance_to(hit_position) > interaction_range:
+		return {}
+	var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
+	var node := hit.get("collider") as Node
+	while node != null:
+		if node.has_method("is_climbable") and bool(node.call("is_climbable")):
+			if node.has_method("is_climbable_face") and not bool(node.call("is_climbable_face", hit_normal)):
+				node = node.get_parent()
+				continue
+			return {"body": node, "point": hit_position, "normal": hit_normal}
+		node = node.get_parent()
+	return {}
+
+
+func _try_begin_climb_descent() -> bool:
+	if player == null or not player.has_method("begin_climb_descent"):
+		return false
+	var found := _find_focused_climb_descent()
+	if found.is_empty():
+		return false
+	return bool(player.call("begin_climb_descent", found["body"], found["edge_point"], found["normal"]))
+
+
+func _find_focused_climb_descent() -> Dictionary:
+	if camera == null or player == null:
+		return {}
+	var from := camera.global_position
+	var to := from + -camera.global_transform.basis.z * interaction_ray_length
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = interaction_collision_mask
+	query.collide_with_areas = true
+	query.collide_with_bodies = true
+	query.exclude = [player.get_rid()]
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return {}
+	var hit_position: Vector3 = hit.get("position", to)
+	if Vector2(hit_position.x - player.global_position.x, hit_position.z - player.global_position.z).length() > interaction_range:
+		return {}
+	var hit_normal: Vector3 = hit.get("normal", Vector3.ZERO)
+	if hit_normal.normalized().y < 0.7:
+		return {}
+	var node := hit.get("collider") as Node
+	var climb_body: Node3D = null
+	while node != null:
+		if node.has_method("is_climbable") and bool(node.call("is_climbable")):
+			climb_body = node as Node3D
+			break
+		node = node.get_parent()
+	if climb_body == null:
+		return {}
+	var face_normal: Vector3 = ClimbComponent.resolve_climb_face_normal(climb_body, hit_position)
+	if face_normal.length_squared() < 0.0001 or absf(face_normal.y) > 0.7:
+		return {}
+	var edge_point: Vector3 = ClimbComponent.compute_top_edge_point(climb_body, hit_position, face_normal)
+	return {"body": climb_body, "edge_point": edge_point, "normal": face_normal}
+
 
 func _open_action_menu() -> void:
 	if not interaction_menu_enabled:
@@ -206,8 +298,12 @@ func _execute_action(component: InteractionComponent, action: Interaction) -> vo
 	if context == null:
 		return
 	var target := component.get_target()
-	if component.execute_action(action, context) and target == held_item:
+	var executed := component.execute_action(action, context)
+	if executed and target == held_item:
 		held_item = null
+	if executed and dragged_corpse != null and target == dragged_corpse:
+		dragged_corpse = null
+		_drag_offset = Vector3.ZERO
 
 func _make_context() -> InteractionContext:
 	if player == null:
@@ -299,6 +395,70 @@ func get_focused_interaction_target() -> Node3D:
 func get_focused_interaction_distance() -> float:
 	return _focused_interaction_distance
 
+func get_interaction_prompt_text() -> String:
+	if player == null or camera == null or get_tree().paused:
+		return ""
+	if player.has_method("is_input_locked") and bool(player.call("is_input_locked")):
+		return ""
+	if InteractionMenu.is_open() or ItemUseController.is_active():
+		return ""
+	if _is_player_climbing():
+		return _format_prompt_segment(Localization.t(&"interaction.prompt.let_go", "Let Go"), interact_action)
+	if held_item != null or dragged_corpse != null:
+		var held_prompts: Array[String] = []
+		if _can_throw_held() or _can_throw_corpse():
+			held_prompts.append(_format_control_prompt_segment(Localization.t(&"interaction.prompt.throw", "Throw"), "LMB"))
+		held_prompts.append(_format_prompt_segment(Localization.t(&"interaction.prompt.release", "Release"), hold_action))
+		return ", ".join(held_prompts)
+	var e_prompt := ""
+	var component := _find_focused_interaction_component()
+	if component != null:
+		var actions := component.get_available_interactions(_make_context())
+		if not actions.is_empty():
+			e_prompt = _format_prompt_segment(actions[0].get_display_name(), interact_action)
+	elif not _find_focused_climbable().is_empty() or not _find_focused_climb_descent().is_empty():
+		e_prompt = _format_prompt_segment(Localization.t(&"interaction.prompt.climb", "Climb"), interact_action)
+	var z_prompt := ""
+	var item := get_focused_item(true)
+	if item != null and not item.is_thrown and item.can_be_removed():
+		var verb_key: StringName = &"interaction.prompt.drag" if item.is_heavy() else &"interaction.prompt.hold"
+		var fallback := "Drag" if item.is_heavy() else "Hold"
+		z_prompt = _format_prompt_segment(Localization.t(verb_key, fallback), hold_action)
+	if z_prompt.is_empty():
+		var corpse := get_focused_corpse()
+		if corpse != null:
+			var verb_key: StringName = &"interaction.prompt.hold" if _corpse_is_small(corpse) else &"interaction.prompt.drag"
+			var fallback := "Hold" if _corpse_is_small(corpse) else "Drag"
+			z_prompt = _format_prompt_segment(Localization.t(verb_key, fallback), hold_action)
+	var prompts: Array[String] = []
+	if not z_prompt.is_empty():
+		prompts.append(z_prompt)
+	if not e_prompt.is_empty():
+		prompts.append(e_prompt)
+	return ", ".join(prompts)
+
+func _format_prompt_segment(verb: String, action: StringName) -> String:
+	return _format_control_prompt_segment(verb, _format_action_control(action))
+
+func _format_control_prompt_segment(verb: String, control: String) -> String:
+	if control.is_empty():
+		return verb
+	return "%s (%s)" % [verb, control]
+
+func _format_action_control(action: StringName) -> String:
+	if not InputMap.has_action(action):
+		return ""
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			var key_event := event as InputEventKey
+			var keycode := key_event.get_physical_keycode_with_modifiers()
+			if int(keycode) == 0:
+				keycode = key_event.get_keycode_with_modifiers()
+			var text := OS.get_keycode_string(keycode)
+			if not text.is_empty():
+				return text
+	return ""
+
 func _try_drop() -> void:
 	if equipment_component == null:
 		return
@@ -309,6 +469,62 @@ func _try_drop() -> void:
 	# Unequip first so the dropped item cannot stay attached to the player.
 	if equipment_component.unequip(slot):
 		drop_item(item)
+
+## LMB throws the Z-held world item first; otherwise it throws the equipped
+## throwable. Handle it here so the same click cannot also fire the weapon.
+func _handle_throw_input(event: InputEvent) -> bool:
+	if throw_component == null or not event is InputEventMouseButton:
+		return false
+	var mouse_event := event as InputEventMouseButton
+	if mouse_event.button_index != MOUSE_BUTTON_LEFT or not mouse_event.pressed:
+		return false
+	if _can_throw_held():
+		if not throw_component.throw_world_item(held_item):
+			return false
+		held_item = null
+		_drag_offset = Vector3.ZERO
+		_set_heavy_drag(false)
+		get_viewport().set_input_as_handled()
+		return true
+	if _can_throw_corpse():
+		if not throw_component.throw_object(dragged_corpse, null, null, dragged_corpse.global_position):
+			return false
+		dragged_corpse = null
+		_drag_offset = Vector3.ZERO
+		_set_heavy_drag(false)
+		get_viewport().set_input_as_handled()
+		return true
+	if throw_component.can_throw_equipped():
+		throw_component.throw_equipped()
+		get_viewport().set_input_as_handled()
+		return true
+	return false
+
+func _can_throw_held() -> bool:
+	if held_item == null or not is_instance_valid(held_item):
+		return false
+	if held_item.is_heavy():
+		return false
+	if player == null or get_tree().paused:
+		return false
+	if player.has_method("is_input_locked") and player.is_input_locked():
+		return false
+	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		return false
+	return not ItemUseController.is_active() and not InteractionMenu.is_open()
+
+func _can_throw_corpse() -> bool:
+	if dragged_corpse == null or not is_instance_valid(dragged_corpse):
+		return false
+	if not _corpse_is_small(dragged_corpse):
+		return false
+	if player == null or get_tree().paused:
+		return false
+	if player.has_method("is_input_locked") and player.is_input_locked():
+		return false
+	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		return false
+	return not ItemUseController.is_active() and not InteractionMenu.is_open()
 
 func _ensure_action(action: StringName, keycode: Key) -> void:
 	if InputMap.has_action(action):
@@ -396,7 +612,14 @@ func _release_corpse() -> void:
 	var corpse := dragged_corpse
 	dragged_corpse = null
 	_drag_offset = Vector3.ZERO
-	if is_instance_valid(corpse) and corpse.definition != null:
+	if is_instance_valid(corpse) and _corpse_is_small(corpse):
+		var collision := corpse.get_collision_shape_node()
+		if collision != null:
+			var exclude: Array[RID] = []
+			if player is CollisionObject3D:
+				exclude.append((player as CollisionObject3D).get_rid())
+			DropUtil.snap_to_surface(corpse, collision, 3, 100.0, exclude)
+	elif is_instance_valid(corpse) and corpse.definition != null:
 		corpse.global_position.y = _get_ground_level() + corpse.definition.eye_height
 	_set_heavy_drag(false)
 
@@ -561,23 +784,13 @@ func _get_ground_level() -> float:
 func _update_corpse_drag() -> void:
 	if dragged_corpse == null or camera == null or player == null:
 		return
-	var forward := -camera.global_transform.basis.z
-	forward.y = 0.0
-	if forward.length_squared() < 0.0001:
-		return
-	forward = forward.normalized()
 	if _corpse_is_small(dragged_corpse):
-		var small_target := camera.global_position + forward * hold_distance
-		if _target_overlaps_world_object(dragged_corpse, small_target):
-			return
-		var resolved := _resolve_hold_collision(small_target, dragged_corpse)
-		if not _target_overlaps_world_object(dragged_corpse, resolved):
-			dragged_corpse.global_position = resolved
-	else:
-		_update_cursor_drag(
-			dragged_corpse,
-			_get_ground_level() + dragged_corpse.definition.eye_height
-		)
+		dragged_corpse.global_position = _get_hold_position(dragged_corpse)
+		return
+	_update_cursor_drag(
+		dragged_corpse,
+		_get_ground_level() + dragged_corpse.definition.eye_height
+	)
 
 ## Shared cursor-based drag for large corpses and heavy world items. The offset
 ## captured at grab time keeps the interaction point stable instead of snapping
@@ -703,13 +916,16 @@ func _update_hold_position() -> void:
 	else:
 		held_item.global_position = _get_hold_position(held_item)
 
-func _get_hold_position(source_item: WorldItem = null) -> Vector3:
+func _get_hold_position(source_item: Node3D = null) -> Vector3:
 	if camera == null or player == null:
 		return Vector3.ZERO
 	var from := camera.global_position
 	var forward := -camera.global_transform.basis.z
 	var position := from + forward * hold_distance
-	if source_item == null or source_item.get_collision_extents().is_zero_approx():
+	if source_item == null or not source_item.has_method("get_collision_extents"):
+		return position
+	var extents: Vector3 = source_item.call("get_collision_extents")
+	if extents.is_zero_approx():
 		return position
 	return _resolve_hold_collision(position, source_item)
 

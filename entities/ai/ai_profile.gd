@@ -31,6 +31,12 @@ extends Resource
 @export var reactive_bark_tags: Array[StringName] = []
 ## Minimum seconds between reactive barks.
 @export_range(0.0, 10.0, 0.1) var reactive_bark_cooldown: float = 1.5
+@export var alarm_bark_id: StringName = &""
+@export var relief_bark_id: StringName = &""
+@export var victory_bark_id: StringName = &""
+@export_range(0.0, 120.0, 0.1) var alert_timeout_seconds: float = 8.0
+@export var novelty_bark_id: StringName = &""
+@export_range(0.0, 1.0, 0.01) var novelty_bark_threshold: float = 0.5
 ## Extra loudness above ambient noise needed before we notice a sound.
 @export_range(0.0, 120.0, 0.1) var hearing_threshold_db: float = 10.0
 ## Whether walls can muffle/block sound for us.

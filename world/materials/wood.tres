@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WorldMaterial" format=3 uid="uid://bcfvyiai3ldv5"]
+
+[ext_resource type="Resource" uid="uid://cyplkyy53evh3" path="res://sound/definitions/impact_wood.tres" id="1_mqbvv"]
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="2_kxtb8"]
+[ext_resource type="Resource" uid="uid://cae7eh5ygxxgr" path="res://sound/definitions/footsteps/footstep_wood_01.tres" id="3_5pilk"]
+[ext_resource type="Resource" uid="uid://fd1xswxwd6n3" path="res://sound/definitions/footsteps/footstep_wood_02.tres" id="4_mt8gf"]
+[ext_resource type="Script" uid="uid://dojxyvvmx2cs3" path="res://world/world_material.gd" id="5_t8kka"]
+
+[resource]
+script = ExtResource("5_t8kka")
+id = &"wood"
+bounce_restitution = 0.35
+collision_sound = ExtResource("1_mqbvv")
+footstep_sounds = Array[ExtResource("2_kxtb8")]([ExtResource("3_5pilk"), ExtResource("4_mt8gf")])

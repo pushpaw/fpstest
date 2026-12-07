@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3 uid="uid://cxksw5cltab5u"]
+
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="1_wg64o"]
+
+[resource]
+script = ExtResource("1_wg64o")
+id = &"impact_carpet"
+base_loudness_db = 40.0
+max_distance = 20.0
+unit_size = 4.0
+caption_key = &"sound.impact.carpet"
+caption_text = "Something thuds on carpet."
+caption_category = &"impact"
+tags = Array[StringName]([&"impact", &"carpet"])

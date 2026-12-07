@@ -6,12 +6,19 @@ signal health_changed(health: float, max_health: float)
 signal damaged(amount: float, attacker: Node)
 signal died
 
+const SWIM_DRAG_DECELERATION := 12.0
+const CAMERA_KEEP_OUT_DISTANCE := 0.1
+
 @export var max_speed: float = 5.0
 @export_range(0.1, 1.0, 0.01) var walk_speed_multiplier: float = 0.5
 @export var acceleration: float = 40.0
 @export var air_acceleration_multiplier: float = 0.5
 @export var jump_velocity: float = 4.0
+@export var step_height: float = 0.1
+@export var climb_speed: float = 2.0
 @export var gravity: float = 9.8
+@export var fall_damage_safe_height: float = 5.0
+@export var fall_damage_per_meter: float = 10.0
 @export var mouse_sensitivity: float = 0.0025
 ## Push the camera slightly forward so looking down clears the placeholder chest.
 @export var camera_forward_offset: float = 0.10
@@ -33,6 +40,7 @@ signal died
 
 @onready var camera: Camera3D = $Camera
 @onready var collision: CollisionShape3D = $Collision
+@onready var _equipment_component: EquipmentComponent = get_node_or_null("Equipment") as EquipmentComponent
 
 var _pitch: float = 0.0
 var _crouch_amount: float = 0.0
@@ -40,10 +48,20 @@ var _crouch_target: bool = false
 var _crouch_toggled: bool = false
 var _eye_height: float = 0.0
 var _ground_grace: float = 0.0
+var _airborne_speed_multiplier: float = 1.0
+var _fall_peak_feet_y: float = 0.0
+var _falling: bool = false
+var _climb_component: ClimbComponent
+var _in_water: bool = false
+var _water_top_y: float = 0.0
+var _is_swimming: bool = false
+var _is_submerged: bool = false
+var _swim_stow_active: bool = false
 var _shape: CylinderShape3D
 var _player_body: Node3D
 var _death_pivot: Node3D
 var _death_tween: Tween
+var _camera_keep_out: Area3D
 var health: float = 0.0
 var _dead: bool = false
 var input_locked: bool = false
@@ -57,10 +75,18 @@ func _ready() -> void:
 	add_to_group("player")
 	# AI uses this group when looking for things it can see.
 	add_to_group("perception_targets")
+	_climb_component = ClimbComponent.new()
+	_climb_component.climb_speed = climb_speed
+	_climb_component.eye_height = standing_eye_height
+	add_child(_climb_component)
+	_climb_component.setup(self)
+	_climb_component.entered_climbing.connect(_on_climb_entered)
+	_climb_component.exited_climbing.connect(_on_climb_exited)
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	_shape = collision.shape as CylinderShape3D
 	health = max_health
 	_eye_height = standing_eye_height
+	_reset_fall_tracking()
 	camera.position = Vector3(0.0, 0.0, -camera_forward_offset)
 	_apply_crouch_shape()
 	_setup_player_body()
@@ -152,11 +178,18 @@ func apply_region_damage(region, base_damage: float, _hit_position: Vector3 = Ve
 	return take_damage(base_damage * maxf(region.damage_multiplier, 0.0), attacker)
 
 func _die() -> void:
+	## you can't die if you're already dead
 	if _dead:
 		return
+	## but when you die you're dead
 	_dead = true
+	exit_climbing(false)
+	if _swim_stow_active:
+		_swim_stow_active = false
+		if _equipment_component != null:
+			_equipment_component.pop_stow_state(&"swimming")
+	## and you ain't gettin' any deader
 	health = 0.0
-	velocity = Vector3.ZERO
 	input_locked = true
 	crouch_locked = true
 	mouse_look_locked = true
@@ -182,10 +215,60 @@ func _apply_death_pose() -> void:
 		_player_body.position = Vector3.ZERO
 	if has_camera:
 		camera.reparent(_death_pivot, true)
+		_setup_camera_keep_out()
 	_death_tween = create_tween()
 	_death_tween.tween_property(_death_pivot, "rotation:z", -PI * 0.5, 0.6)
 	_death_tween.set_trans(Tween.TRANS_CUBIC)
 	_death_tween.set_ease(Tween.EASE_OUT)
+
+func _setup_camera_keep_out() -> void:
+	if _camera_keep_out != null or camera == null or not is_instance_valid(camera):
+		return
+	_camera_keep_out = Area3D.new()
+	_camera_keep_out.name = "CameraKeepOut"
+	_camera_keep_out.collision_layer = 0
+	_camera_keep_out.collision_mask = 7
+	_camera_keep_out.monitoring = true
+	_camera_keep_out.monitorable = false
+	camera.add_child(_camera_keep_out)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3.ONE * CAMERA_KEEP_OUT_DISTANCE * 2.0
+	shape.shape = box
+	_camera_keep_out.add_child(shape)
+
+func _update_camera_keep_out() -> void:
+	if _camera_keep_out == null or camera == null or not is_instance_valid(camera):
+		return
+	var blocked := false
+	for body in _camera_keep_out.get_overlapping_bodies():
+		if body != self and body is StaticBody3D:
+			blocked = true
+			break
+	if not blocked:
+		return
+	var from := camera.global_position + Vector3.UP * 0.25
+	var query := PhysicsRayQueryParameters3D.create(from, camera.global_position - Vector3.UP * 0.25)
+	query.collision_mask = 7
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var hit_position: Vector3 = hit.get("position", from)
+	var distance := camera.global_position.y - hit_position.y
+	if distance >= CAMERA_KEEP_OUT_DISTANCE:
+		return
+	var camera_position := camera.global_position
+	var collider := hit.get("collider") as Node
+	if collider == null or not (collider is StaticBody3D):
+		return
+	var normal: Vector3 = hit.get("normal", Vector3.ZERO)
+	if normal.y < 0.7 or distance < -0.02:
+		return
+	camera_position.y += CAMERA_KEEP_OUT_DISTANCE - distance
+	camera.global_position = camera_position
 
 func get_perception_tags() -> Array[StringName]:
 	return [&"humanoid", &"player"]
@@ -223,12 +306,24 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if _dead:
-		# Keep falling to the floor, but no locomotion or crouch updates once dead.
 		if not is_on_floor():
 			velocity.y -= gravity * delta
-		velocity.x = 0.0
-		velocity.z = 0.0
 		move_and_slide()
+		for i in get_slide_collision_count():
+			if absf(get_slide_collision(i).get_normal().y) < 0.7:
+				velocity.x = 0.0
+				velocity.z = 0.0
+				break
+		if is_on_floor() and (_death_tween == null or not _death_tween.is_running()):
+			velocity = Vector3.ZERO
+		_update_camera_keep_out()
+		return
+	_update_water_state()
+	if is_climbing():
+		_update_climbing(delta)
+		return
+	if _is_swimming or _is_submerged:
+		_update_swimming(delta)
 		return
 	# A tiny grace window keeps us "grounded" for a moment after stepping off a
 	# ledge, which makes jumping and crouch checks feel less twitchy.
@@ -263,16 +358,177 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, deceleration)
 		velocity.z = move_toward(velocity.z, 0.0, deceleration)
 
-	# Walking caps at half running speed; crouching stacks on top of that.
+	# Walking caps at half running speed; crouching stacks on top of that. The
+	# combined multiplier is snapshotted while grounded and frozen for the
+	# whole airborne period, so mid-air stance changes do not alter air control.
 	var walk_multiplier := walk_speed_multiplier if Input.is_action_pressed("walk") else 1.0
-	var speed_limit := max_speed * walk_multiplier * external_speed_multiplier * lerpf(1.0, crouch_speed_multiplier, _crouch_amount)
+	var crouch_multiplier := lerpf(1.0, crouch_speed_multiplier, _crouch_amount)
+	if grounded:
+		_airborne_speed_multiplier = walk_multiplier * crouch_multiplier
+	var speed_limit := max_speed * _airborne_speed_multiplier * external_speed_multiplier
+	if _in_water:
+		speed_limit *= 0.5
 	var horizontal := Vector2(velocity.x, velocity.z)
 	if horizontal.length() > speed_limit:
 		horizontal = horizontal.normalized() * speed_limit
 		velocity.x = horizontal.x
 		velocity.z = horizontal.y
 
+	if grounded:
+		DropUtil.try_step_up(self, velocity * delta, step_height)
+	_update_fall_tracking()
 	move_and_slide()
+	_resolve_fall_tracking()
+
+func _on_climb_entered() -> void:
+	_reset_fall_tracking()
+	if _equipment_component != null:
+		_equipment_component.push_stow_state(&"climbing")
+
+
+func _on_climb_exited() -> void:
+	if _equipment_component != null:
+		_equipment_component.pop_stow_state(&"climbing")
+
+
+func is_climbing() -> bool:
+	return _climb_component != null and _climb_component.is_climbing()
+
+
+func enter_climbing(body: Node3D, point: Vector3, normal: Vector3) -> bool:
+	if _dead or input_locked or _climb_component == null:
+		return false
+	return _climb_component.try_enter(body, point, normal)
+
+
+func begin_climb_descent(body: Node3D, edge_point: Vector3, normal: Vector3) -> bool:
+	if _dead or input_locked or _climb_component == null:
+		return false
+	return _climb_component.begin_descent(body, edge_point, normal)
+
+
+func exit_climbing(with_jump: bool) -> void:
+	if _climb_component != null:
+		_climb_component.exit_climbing(with_jump, jump_velocity)
+
+
+func is_swimming() -> bool:
+	return _is_swimming
+
+
+func is_submerged() -> bool:
+	return _is_submerged
+
+
+func is_in_water() -> bool:
+	return _in_water
+
+
+func _update_water_state() -> void:
+	var feet := global_position - Vector3.UP * standing_eye_height
+	var water := WorldMaterials.query_water_body_at(get_world_3d().direct_space_state, feet)
+	_in_water = water != null
+	_water_top_y = float(water.call("get_water_top_y")) if water != null else 0.0
+	if _in_water:
+		var cam_y := camera.global_position.y
+		_is_submerged = cam_y < _water_top_y
+		_is_swimming = absf(cam_y - _water_top_y) <= 0.3
+	else:
+		_is_swimming = false
+		_is_submerged = false
+	var swim_active := _is_swimming or _is_submerged
+	if swim_active:
+		_reset_fall_tracking()
+	if swim_active and not _swim_stow_active:
+		_swim_stow_active = true
+		if _equipment_component != null:
+			_equipment_component.push_stow_state(&"swimming")
+	elif not swim_active and _swim_stow_active:
+		_swim_stow_active = false
+		if _equipment_component != null:
+			_equipment_component.pop_stow_state(&"swimming")
+	if swim_active and is_climbing():
+		exit_climbing(false)
+
+
+func _update_swimming(delta: float) -> void:
+	var input_dir := Vector2.ZERO
+	if not input_locked:
+		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var desired_velocity := Vector3.ZERO
+	if _is_submerged:
+		desired_velocity = _submerged_swim_velocity(input_dir)
+		desired_velocity.y -= 0.1
+	else:
+		desired_velocity = _surface_swim_velocity(input_dir, delta)
+	velocity = velocity.move_toward(desired_velocity, SWIM_DRAG_DECELERATION * delta)
+	move_and_slide()
+
+
+func _vertical_key_velocity() -> float:
+	var v := 0.0
+	if not input_locked:
+		if Input.is_action_pressed("jump"):
+			v += max_speed * 0.5
+		if Input.is_action_pressed("crouch"):
+			v -= max_speed * 0.25
+	return v
+
+
+func _surface_swim_velocity(input_dir: Vector2, delta: float) -> Vector3:
+	var forward3d := -camera.global_transform.basis.z
+	var forward := forward3d
+	forward.y = 0.0
+	if forward.length_squared() < 0.0001:
+		forward = -transform.basis.z
+		forward.y = 0.0
+	forward = forward.normalized()
+	var right := forward.cross(Vector3.UP)
+	var horizontal := right * input_dir.x * max_speed * 0.25
+	if forward3d.normalized().y < -0.7071 and input_dir.y < -0.1:
+		horizontal += forward3d.normalized() * -input_dir.y * max_speed * 0.5
+		return horizontal + Vector3.UP * _vertical_key_velocity()
+	var cam_y := camera.global_position.y
+	var tangential := Vector2(input_dir.x, input_dir.y).length() > 0.1
+	var fade := clampf((_water_top_y + 0.35 - cam_y) / 0.15, 0.0, 1.0)
+	var boost := 0.35 * fade if tangential else 0.0
+	var spring_down := clampf((cam_y - (_water_top_y + 0.2)) * 3.0, 0.0, 1.5)
+	var desired_vy := -0.05 + boost - spring_down + _vertical_key_velocity()
+	horizontal += forward * -input_dir.y * max_speed * 0.5
+	return horizontal + Vector3.UP * desired_vy
+
+
+func _submerged_swim_velocity(input_dir: Vector2) -> Vector3:
+	var forward3d := -camera.global_transform.basis.z
+	var right3d := camera.global_transform.basis.x
+	var fwd_input := -input_dir.y
+	var fwd_speed := max_speed * 0.5 if fwd_input >= 0.0 else max_speed * 0.25
+	return right3d * input_dir.x * max_speed * 0.25 + forward3d * fwd_input * fwd_speed + Vector3.UP * _vertical_key_velocity()
+
+
+func _update_climbing(delta: float) -> void:
+	if input_locked or _dead or _climb_component == null:
+		exit_climbing(false)
+		return
+	if _climb_component.is_transition_active():
+		if Input.is_action_just_pressed("jump"):
+			exit_climbing(false)
+			return
+		_climb_component.update_climbing(delta, Vector3.ZERO)
+		return
+	if _climb_component.is_top_halt():
+		if Input.is_action_just_pressed("jump"):
+			exit_climbing(false)
+			return
+		var halt_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		_climb_component.update_climbing(delta, _climb_component.climb_velocity_from_input(Vector2(halt_input.x, -halt_input.y)))
+		return
+	if Input.is_action_just_pressed("jump"):
+		exit_climbing(true)
+		return
+	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	_climb_component.update_climbing(delta, _climb_component.climb_velocity_from_input(Vector2(input_dir.x, -input_dir.y)))
+
 
 func _update_crouch(delta: float) -> void:
 	if not crouch_locked and not input_locked:
@@ -331,6 +587,33 @@ func _update_player_body() -> void:
 	var scale_factor := maxf(_eye_height / 1.5, 0.1)
 	_player_body.position = Vector3(0.0, -_eye_height, 0.0)
 	_player_body.scale = Vector3.ONE * scale_factor
+
+func _reset_fall_tracking() -> void:
+	_falling = false
+	_fall_peak_feet_y = global_position.y - _eye_height
+
+func _update_fall_tracking() -> void:
+	if is_on_floor():
+		_reset_fall_tracking()
+		return
+	var feet_y := global_position.y - _eye_height
+	if not _falling:
+		_falling = true
+		_fall_peak_feet_y = feet_y
+		return
+	_fall_peak_feet_y = maxf(_fall_peak_feet_y, feet_y)
+
+func _resolve_fall_tracking() -> void:
+	if not _falling or not is_on_floor():
+		return
+	var feet_y := global_position.y - _eye_height
+	var fall_height := snappedf(maxf(_fall_peak_feet_y - feet_y, 0.0), 0.01)
+	_falling = false
+	if fall_height <= fall_damage_safe_height:
+		return
+	var damage := (fall_height - fall_damage_safe_height) * fall_damage_per_meter
+	if damage > 0.0:
+		take_damage(damage, null)
 
 func _get_floor_friction() -> float:
 	return default_static_friction

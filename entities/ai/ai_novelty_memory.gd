@@ -148,6 +148,14 @@ func familiarize_by_tag(tag: StringName, amount: float, now: float) -> void:
 			record["current"] = maxf(floor_value, float(record["current"]) - maxf(amount, 0.0))
 			record["last_seen"] = now
 
+func has_key(key: String) -> bool:
+	return _records.has(key)
+
+
+func sight_key(source_id: int) -> String:
+	return _source_key(source_id)
+
+
 func current_for_key(key: String) -> float:
 	var record: Dictionary = _records.get(key, {})
 	return float(record.get("current", 0.0))

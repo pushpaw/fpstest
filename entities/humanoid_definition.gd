@@ -35,5 +35,6 @@ func _init() -> void:
 	camera_offset = Vector3.ZERO
 	camera_fov = 75.0
 	head_turn_range_degrees = 80.0
+	head_pitch_range_degrees = 60.0
 	color = Color(0.8, 0.75, 0.65, 1.0)
 	max_health = 100.0

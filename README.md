@@ -24,7 +24,7 @@ Godot will recreate the ignored `.godot/` directory on first open. The optional
 - E: interact (tap)
 - Tab: inventory; select a usable item and press Use, then LMB a world target; RMB cancels
 - F: stow/draw equipped weapon; Q: switch primary/secondary
-- R: reload; LMB: primary; RMB: secondary; V: melee
+- R: reload; LMB: primary, or throw a Z-held item / equipped throwable; RMB: secondary; V: melee
 - Z: hold/release world item or corpse; G: drop deployed equipment
 - Hold RMB while Z-holding: rotate the held item/corpse (mouse look suspended)
 - Red cube AI debug tool + LMB/RMB: capture/clear AI debug target
@@ -32,8 +32,8 @@ Godot will recreate the ignored `.godot/` directory on first open. The optional
 ## Project context
 
 Start with [`AGENTS.md`](AGENTS.md), then use [`docs/systems.md`](docs/systems.md)
-for system details, [`docs/workflow.md`](docs/workflow.md) for conventions, and
-[`docs/testing.md`](docs/testing.md) for verification guidance.
+for system details and [`docs/workflow.md`](docs/workflow.md) for conventions and
+verification guidance.
 If you use a non-opencode agent/client, ask it to read `AGENTS.md` explicitly.
 
 ## Repository notes

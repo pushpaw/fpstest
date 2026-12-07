@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3 uid="uid://bny0myfuqkoc0"]
+
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="1_xd8bc"]
+
+[resource]
+script = ExtResource("1_xd8bc")
+id = &"impact_water"
+base_loudness_db = 35.0
+max_distance = 20.0
+unit_size = 4.0
+caption_key = &"sound.impact.water"
+caption_text = "Something splashes in water."
+caption_category = &"impact"
+caption_priority = 1
+tags = Array[StringName]([&"impact", &"water"])

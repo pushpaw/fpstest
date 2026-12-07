@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SoundDefinition" format=3 uid="uid://c8n7bn2ankru2"]
+
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="1_weq1j"]
+
+[resource]
+script = ExtResource("1_weq1j")
+id = &"footstep_water_01"
+base_loudness_db = 45.0
+max_distance = 20.0
+unit_size = 4.0
+priority = -10
+caption_key = &"sound.footstep.water"
+caption_text = "Splashing footsteps."
+caption_category = &"footsteps"
+caption_priority = 1
+tags = Array[StringName]([&"footsteps", &"water"])

@@ -33,6 +33,28 @@ const LANGUAGE_CODES: Array[String] = ["en", "ja"]
 @onready var language_option: OptionButton = $Root/OptionsLayout/SettingsGrid/LanguageOption
 @onready var player_camera: Camera3D = get_node_or_null(camera_path) as Camera3D
 
+var _save_layout: VBoxContainer
+var _save_list: ItemList
+var _preview_rect: TextureRect
+var _preview_label: Label
+var _save_title: Label
+var _new_save_button: Button
+var _load_save_button: Button
+var _delete_save_button: Button
+var _save_back_button: Button
+var _dialog_overlay: CenterContainer
+var _dialog_label: Label
+var _dialog_yes_button: Button
+var _dialog_no_button: Button
+var _dialog_callback: Callable
+var _name_overlay: CenterContainer
+var _name_title: Label
+var _name_edit: LineEdit
+var _name_cancel_button: Button
+var _name_accept_button: Button
+var _save_entries: Array[Dictionary] = []
+var _selected_save_path: String = ""
+
 var _resolutions: Array[Vector2i] = []
 
 func _ready() -> void:
@@ -45,6 +67,8 @@ func _ready() -> void:
 	resume_button.pressed.connect(_on_resume_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	options_button.pressed.connect(_on_options_pressed)
+	save_load_button.pressed.connect(_on_save_load_pressed)
+	SaveManager.save_completed.connect(_on_save_completed)
 	back_button.pressed.connect(_on_back_pressed)
 	apply_button.pressed.connect(_on_apply_pressed)
 	fov_slider.value_changed.connect(_on_fov_changed)
@@ -69,6 +93,7 @@ func _ready() -> void:
 	_build_language_options()
 	_build_graphics_options()
 	_refresh_graphics_options()
+	_build_save_load_ui()
 	_refresh_text()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -88,7 +113,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if container_ui != null and container_ui.is_open():
 		return
 	get_viewport().set_input_as_handled()
-	if options_layout.visible:
+	if _dialog_overlay != null and _dialog_overlay.visible:
+		_hide_dialog()
+		return
+	if _name_overlay != null and _name_overlay.visible:
+		_name_overlay.visible = false
+		return
+	if _save_layout != null and _save_layout.visible:
+		_back_to_pause_from_save()
+	elif options_layout.visible:
 		_back_to_pause()
 	elif get_tree().paused:
 		_resume()
@@ -104,6 +137,7 @@ func _open_menu() -> void:
 	root.visible = true
 	layout.visible = true
 	options_layout.visible = false
+	_hide_save_ui()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	resume_button.grab_focus()
 
@@ -130,11 +164,301 @@ func _on_back_pressed() -> void:
 func _back_to_pause() -> void:
 	_refresh_graphics_options()
 	options_layout.visible = false
+	if _save_layout != null:
+		_save_layout.visible = false
 	layout.visible = true
 	options_button.grab_focus()
 
 func _on_apply_pressed() -> void:
 	_apply_graphics_options()
+
+func _build_save_load_ui() -> void:
+	_save_layout = VBoxContainer.new()
+	_save_layout.anchor_left = 0.5
+	_save_layout.anchor_right = 0.5
+	_save_layout.offset_left = -560.0
+	_save_layout.offset_right = 560.0
+	_save_layout.offset_top = 80.0
+	_save_layout.offset_bottom = 640.0
+	_save_layout.visible = false
+	_save_layout.add_theme_constant_override("separation", 16)
+	root.add_child(_save_layout)
+	_save_title = Label.new()
+	_save_title.text = Localization.t("ui.save_load.title", "Save / Load")
+	_save_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(_save_title, 40)
+	_save_layout.add_child(_save_title)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 16)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_save_layout.add_child(body)
+	_save_list = ItemList.new()
+	_save_list.custom_minimum_size = Vector2(440, 380)
+	_save_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_save_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_save_list.add_theme_font_size_override("font_size", 18)
+	_save_list.item_selected.connect(_on_save_selected)
+	_save_list.item_activated.connect(_on_save_activated)
+	body.add_child(_save_list)
+	var buttons := VBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 12)
+	body.add_child(buttons)
+	_new_save_button = _make_save_button(buttons, Localization.t("ui.save_load.new", "New Save"), Callable(self, "_on_new_save_pressed"))
+	_load_save_button = _make_save_button(buttons, Localization.t("ui.save_load.load", "Load Save"), Callable(self, "_on_load_save_pressed"))
+	_delete_save_button = _make_save_button(buttons, Localization.t("ui.save_load.delete", "Delete Save"), Callable(self, "_on_delete_save_pressed"))
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	buttons.add_child(spacer)
+	_save_back_button = _make_save_button(buttons, Localization.t("ui.save_load.back", "Back"), Callable(self, "_on_save_back_pressed"))
+	var preview_box := VBoxContainer.new()
+	preview_box.add_theme_constant_override("separation", 8)
+	body.add_child(preview_box)
+	_preview_rect = TextureRect.new()
+	_preview_rect.custom_minimum_size = Vector2(300, 220)
+	_preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_preview_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preview_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview_box.add_child(_preview_rect)
+	_preview_label = Label.new()
+	_preview_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_style_label(_preview_label, 16)
+	preview_box.add_child(_preview_label)
+	_build_save_dialogs()
+
+func _make_save_button(parent: Container, text: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(170, 44)
+	button.add_theme_font_size_override("font_size", 20)
+	button.pressed.connect(callback)
+	parent.add_child(button)
+	return button
+
+func _build_save_dialogs() -> void:
+	_dialog_overlay = CenterContainer.new()
+	_dialog_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dialog_overlay.visible = false
+	root.add_child(_dialog_overlay)
+	var dialog_panel := PanelContainer.new()
+	_dialog_overlay.add_child(dialog_panel)
+	var dialog_box := VBoxContainer.new()
+	dialog_box.add_theme_constant_override("separation", 16)
+	dialog_panel.add_child(dialog_box)
+	_dialog_label = Label.new()
+	_dialog_label.custom_minimum_size = Vector2(420, 0)
+	_dialog_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_style_label(_dialog_label, 18)
+	dialog_box.add_child(_dialog_label)
+	var dialog_row := HBoxContainer.new()
+	dialog_row.alignment = BoxContainer.ALIGNMENT_END
+	dialog_row.add_theme_constant_override("separation", 12)
+	dialog_box.add_child(dialog_row)
+	_dialog_no_button = _make_save_button(dialog_row, Localization.t("ui.save_load.no", "No"), Callable(self, "_on_dialog_no_pressed"))
+	_dialog_yes_button = _make_save_button(dialog_row, Localization.t("ui.save_load.yes", "Yes"), Callable(self, "_on_dialog_yes_pressed"))
+	_name_overlay = CenterContainer.new()
+	_name_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_name_overlay.visible = false
+	root.add_child(_name_overlay)
+	var name_panel := PanelContainer.new()
+	_name_overlay.add_child(name_panel)
+	var name_box := VBoxContainer.new()
+	name_box.add_theme_constant_override("separation", 12)
+	name_panel.add_child(name_box)
+	_name_title = Label.new()
+	_name_title.text = Localization.t("ui.save_load.name_prompt", "Save name:")
+	_style_label(_name_title, 18)
+	name_box.add_child(_name_title)
+	_name_edit = LineEdit.new()
+	_name_edit.custom_minimum_size = Vector2(420, 40)
+	_name_edit.add_theme_font_size_override("font_size", 20)
+	name_box.add_child(_name_edit)
+	var name_row := HBoxContainer.new()
+	name_row.alignment = BoxContainer.ALIGNMENT_END
+	name_row.add_theme_constant_override("separation", 12)
+	name_box.add_child(name_row)
+	_name_cancel_button = _make_save_button(name_row, Localization.t("ui.save_load.cancel", "Cancel"), Callable(self, "_on_name_cancel_pressed"))
+	_name_accept_button = _make_save_button(name_row, Localization.t("ui.save_load.accept", "Accept"), Callable(self, "_on_name_accept_pressed"))
+
+func _hide_save_ui() -> void:
+	if _save_layout != null:
+		_save_layout.visible = false
+	_hide_dialog()
+	if _name_overlay != null:
+		_name_overlay.visible = false
+
+func _on_save_load_pressed() -> void:
+	layout.visible = false
+	options_layout.visible = false
+	_save_layout.visible = true
+	_refresh_save_list()
+	_new_save_button.grab_focus()
+
+func _on_save_back_pressed() -> void:
+	_back_to_pause_from_save()
+
+func _back_to_pause_from_save() -> void:
+	_hide_save_ui()
+	_back_to_pause()
+	save_load_button.grab_focus()
+
+func _on_save_completed(path: String) -> void:
+	if _save_layout != null and _save_layout.visible:
+		_refresh_save_list(path)
+
+func _refresh_save_list(select_path: String = "") -> void:
+	_save_entries = SaveManager.list_saves()
+	_save_list.clear()
+	for entry in _save_entries:
+		var display := str(entry.get("display_name", "")).strip_edges()
+		if display.is_empty():
+			display = Localization.t("ui.save_load.no_name", "NO NAME")
+		var time_line := str(entry.get("system_time_text", ""))
+		var play_line := SaveManager.format_playtime(float(entry.get("playtime_seconds", 0.0)))
+		var text := display
+		if not time_line.is_empty():
+			text += "\n" + time_line + "   " + play_line
+		if not bool(entry.get("valid", false)):
+			text += "\n(unreadable)"
+		var index := _save_list.add_item(text)
+		_save_list.set_item_metadata(index, str(entry.get("path", "")))
+	if _save_entries.is_empty():
+		_selected_save_path = ""
+		_update_save_buttons()
+		_preview_rect.texture = null
+		_preview_label.text = Localization.t("ui.save_load.no_saves", "No saves yet")
+		return
+	var target_index := 0
+	if not select_path.is_empty():
+		for i in _save_entries.size():
+			if str(_save_entries[i].get("path", "")) == select_path:
+				target_index = i
+				break
+	_save_list.select(target_index)
+	_on_save_selected(target_index)
+
+func _on_save_selected(index: int) -> void:
+	if index < 0 or index >= _save_entries.size():
+		return
+	_selected_save_path = str(_save_entries[index].get("path", ""))
+	_update_save_buttons()
+	_update_preview(_save_entries[index])
+
+func _on_save_activated(index: int) -> void:
+	_on_save_selected(index)
+	_on_load_save_pressed()
+
+func _selected_save_entry() -> Dictionary:
+	for entry in _save_entries:
+		if str(entry.get("path", "")) == _selected_save_path:
+			return entry
+	return {}
+
+func _update_save_buttons() -> void:
+	var entry := _selected_save_entry()
+	var valid := not entry.is_empty() and bool(entry.get("valid", false))
+	_load_save_button.disabled = not valid
+	_delete_save_button.disabled = entry.is_empty()
+
+func _entry_display_name(entry: Dictionary) -> String:
+	var display := str(entry.get("display_name", "")).strip_edges()
+	if display.is_empty():
+		return Localization.t("ui.save_load.no_name", "NO NAME")
+	return display
+
+func _update_preview(entry: Dictionary) -> void:
+	_preview_rect.texture = null
+	if entry.is_empty():
+		_preview_label.text = Localization.t("ui.save_load.no_saves", "No saves yet")
+		return
+	var shot := str(entry.get("screenshot_path", ""))
+	if not shot.is_empty() and FileAccess.file_exists(shot):
+		var image := Image.load_from_file(ProjectSettings.globalize_path(shot))
+		if image != null and not image.is_empty():
+			_preview_rect.texture = ImageTexture.create_from_image(image)
+			_preview_label.text = _entry_display_name(entry)
+			return
+	_preview_label.text = Localization.t("ui.save_load.no_screenshot", "No screenshot")
+
+func _on_new_save_pressed() -> void:
+	_name_edit.text = ""
+	_name_overlay.visible = true
+	_name_edit.grab_focus()
+
+func _on_name_cancel_pressed() -> void:
+	_name_overlay.visible = false
+
+func _on_name_accept_pressed() -> void:
+	_name_overlay.visible = false
+	var result := SaveManager.save_game(_name_edit.text)
+	if not bool(result.get("ok", false)):
+		_show_message(_save_error_text(str(result.get("reason", "error"))))
+
+func _save_error_text(reason: String) -> String:
+	match reason:
+		"dead":
+			return Localization.t("ui.save_load.error_dead", "Cannot save: player is dead.")
+		"not_grounded":
+			return Localization.t("ui.save_load.error_not_grounded", "Cannot save while airborne.")
+		"no_player":
+			return Localization.t("ui.save_load.error_no_player", "Cannot save: no player found.")
+		"write_error":
+			return Localization.t("ui.save_load.error_write", "Could not write save file.")
+	return Localization.t("ui.save_load.error_generic", "Save failed.")
+
+func _on_load_save_pressed() -> void:
+	var entry := _selected_save_entry()
+	if entry.is_empty() or not bool(entry.get("valid", false)):
+		return
+	_show_confirm(Localization.t("ui.save_load.load_confirm", "Unsaved progress will be lost. Load save?"), Callable(self, "_do_load_selected_save"))
+
+func _do_load_selected_save() -> void:
+	var path := _selected_save_path
+	_hide_dialog()
+	SaveManager.load_game(path)
+
+func _on_delete_save_pressed() -> void:
+	var entry := _selected_save_entry()
+	if entry.is_empty():
+		return
+	var text := Localization.t("ui.save_load.delete_confirm", "Are you sure you want to delete %s?") % _entry_display_name(entry)
+	_show_confirm(text, Callable(self, "_do_delete_selected_save"))
+
+func _do_delete_selected_save() -> void:
+	_hide_dialog()
+	SaveManager.delete_save(_selected_save_path)
+	_refresh_save_list()
+
+func _show_confirm(text: String, callback: Callable) -> void:
+	_dialog_callback = callback
+	_dialog_label.text = text
+	_dialog_yes_button.text = Localization.t("ui.save_load.yes", "Yes")
+	_dialog_no_button.text = Localization.t("ui.save_load.no", "No")
+	_dialog_no_button.visible = true
+	_dialog_overlay.visible = true
+	_dialog_no_button.grab_focus()
+
+func _show_message(text: String) -> void:
+	_dialog_callback = Callable()
+	_dialog_label.text = text
+	_dialog_yes_button.text = Localization.t("ui.save_load.ok", "OK")
+	_dialog_no_button.visible = false
+	_dialog_overlay.visible = true
+	_dialog_yes_button.grab_focus()
+
+func _on_dialog_yes_pressed() -> void:
+	var callback := _dialog_callback
+	_hide_dialog()
+	if callback.is_valid():
+		callback.call()
+
+func _on_dialog_no_pressed() -> void:
+	_hide_dialog()
+
+func _hide_dialog() -> void:
+	if _dialog_overlay != null:
+		_dialog_overlay.visible = false
+	_dialog_callback = Callable()
 
 func _build_language_options() -> void:
 	language_option.clear()
@@ -243,6 +567,15 @@ func _refresh_text() -> void:
 	language_label.text = Localization.t("ui.options.language", "Language")
 	back_button.text = Localization.t("ui.options.back", "Back")
 	apply_button.text = Localization.t("ui.options.apply", "Apply")
+	if _save_title != null:
+		_save_title.text = Localization.t("ui.save_load.title", "Save / Load")
+		_new_save_button.text = Localization.t("ui.save_load.new", "New Save")
+		_load_save_button.text = Localization.t("ui.save_load.load", "Load Save")
+		_delete_save_button.text = Localization.t("ui.save_load.delete", "Delete Save")
+		_save_back_button.text = Localization.t("ui.save_load.back", "Back")
+		_name_title.text = Localization.t("ui.save_load.name_prompt", "Save name:")
+		_name_cancel_button.text = Localization.t("ui.save_load.cancel", "Cancel")
+		_name_accept_button.text = Localization.t("ui.save_load.accept", "Accept")
 	_localize_option_items()
 
 func _localize_option_items() -> void:

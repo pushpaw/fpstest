@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ThrowImpactBehavior" format=3 uid="uid://byj7y3yfnm3gq"]
+
+[ext_resource type="PackedScene" path="res://items/weapons/effects/impact_effect.tscn" id="1_ki67e"]
+[ext_resource type="Script" uid="uid://d01jn7ahihv4" path="res://items/throw/throw_impact_behavior.gd" id="2_8ylme"]
+[ext_resource type="Resource" path="res://sound/definitions/item_drop.tres" id="3_cqq1g"]
+
+[resource]
+script = ExtResource("2_8ylme")
+effect_scene = ExtResource("1_ki67e")
+sound = ExtResource("3_cqq1g")

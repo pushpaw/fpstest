@@ -25,6 +25,7 @@ func _ready() -> void:
 	if bark_sound == null:
 		bark_sound = DEFAULT_BARK_SOUND
 	Localization.language_changed.connect(_on_language_changed)
+	get_tree().scene_changed.connect(_clear_all)
 
 func _process(delta: float) -> void:
 	_update_bubbles(delta)
@@ -111,12 +112,15 @@ func _update_bubbles(delta: float) -> void:
 	var expired: Array[int] = []
 	for key in _bubbles:
 		var entry: Dictionary = _bubbles[key]
-		var source := entry["source"] as Node3D
-		var bubble := entry["node"] as BarkBubble
-		var style := entry["style"] as BarkVisualDefinition
-		if not is_instance_valid(source) or not is_instance_valid(bubble) or style == null:
+		var source_variant: Variant = entry.get("source")
+		var bubble_variant: Variant = entry.get("node")
+		var style_variant: Variant = entry.get("style")
+		if not is_instance_valid(source_variant) or not is_instance_valid(bubble_variant) or not (style_variant is BarkVisualDefinition):
 			expired.append(int(key))
 			continue
+		var source := source_variant as Node3D
+		var bubble := bubble_variant as BarkBubble
+		var style := style_variant as BarkVisualDefinition
 		entry["remaining"] = float(entry["remaining"]) - delta
 		if float(entry["remaining"]) <= 0.0:
 			expired.append(int(key))
@@ -141,6 +145,8 @@ func _clear_all() -> void:
 		_remove_bubble(int(source_id))
 
 func _get_anchor(source: Node3D) -> Vector3:
+	if not source.is_inside_tree():
+		return Vector3.ZERO
 	if source.has_method("get_bark_anchor"):
 		return source.call("get_bark_anchor")
 	return source.global_position + Vector3.UP

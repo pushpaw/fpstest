@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Bottom-center ammo readout. Polls the player's WeaponComponent so it can stay
+## Bottom-right ammo readout. Polls the player's WeaponComponent so it can stay
 ## simple and never needs to know about inventory/equipment internals.
 
 var _label: Label
@@ -11,12 +11,12 @@ func _ready() -> void:
 	_label = Label.new()
 	_label.name = "WeaponLabel"
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_label.offset_left = -180.0
-	_label.offset_right = 180.0
-	_label.offset_top = -96.0
+	_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_label.offset_left = -204.0
+	_label.offset_right = -24.0
+	_label.offset_top = -72.0
 	_label.offset_bottom = -24.0
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_label.add_theme_font_size_override("font_size", 18)
 	_label.add_theme_color_override("font_color", Color.WHITE)

@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="AIArmBehavior" format=3 uid="uid://bh7edq80r17vl"]
+
+[ext_resource type="Script" uid="uid://cbd7ashpufxys" path="res://entities/ai/ai_arm_behavior.gd" id="1_4nnak"]
+
+[resource]
+script = ExtResource("1_4nnak")
+id = &"arm"
+base_score = 30.0

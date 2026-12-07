@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="WorldMaterial" format=3 uid="uid://df84j6ikjyy2i"]
+
+[ext_resource type="Resource" path="res://sound/definitions/item_drop.tres" id="1_m28d0"]
+[ext_resource type="Script" uid="uid://dojxyvvmx2cs3" path="res://world/world_material.gd" id="2_4i3pl"]
+
+[resource]
+script = ExtResource("2_4i3pl")
+id = &"default"
+collision_sound = ExtResource("1_m28d0")

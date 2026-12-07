@@ -41,6 +41,15 @@ extends Resource
 ## Self-luminous items are always visible and never blocked by shadow rays.
 @export var self_luminous: bool = false
 
+@export_group("Throwing")
+## Whether LMB can throw this item while it is equipped or held.
+@export var throwable: bool = false
+## Optional per-item arc. Falls back to ThrowComponent's default trajectory.
+@export var throw_trajectory: ThrowTrajectory
+## Optional per-item impact effect/damage. Falls back to ThrowComponent's default.
+@export var throw_impact_behavior: ThrowImpactBehavior
+@export_range(0.0, 1.0, 0.01) var bounce_restitution: float = 0.7
+
 func is_stackable() -> bool:
 	return max_stack > 1
 

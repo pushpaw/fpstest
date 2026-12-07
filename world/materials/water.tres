@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WorldMaterial" format=3 uid="uid://u4itqkm12jnp"]
+
+[ext_resource type="Resource" uid="uid://bny0myfuqkoc0" path="res://sound/definitions/impact_water.tres" id="1_evqbw"]
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="2_gn6gk"]
+[ext_resource type="Resource" uid="uid://c8n7bn2ankru2" path="res://sound/definitions/footsteps/footstep_water_01.tres" id="3_a1sei"]
+[ext_resource type="Resource" uid="uid://brnawh6mchb63" path="res://sound/definitions/footsteps/footstep_water_02.tres" id="4_5faiv"]
+[ext_resource type="Script" uid="uid://dojxyvvmx2cs3" path="res://world/world_material.gd" id="5_fsyhi"]
+
+[resource]
+script = ExtResource("5_fsyhi")
+id = &"water"
+bounce_restitution = 0.1
+collision_sound = ExtResource("1_evqbw")
+footstep_gain_db = -4.0
+footstep_sounds = Array[ExtResource("2_gn6gk")]([ExtResource("3_a1sei"), ExtResource("4_5faiv")])

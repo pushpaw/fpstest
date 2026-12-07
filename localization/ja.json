@@ -38,8 +38,6 @@
   "item.blue_cube.description": "10cmのテスト用キューブ。",
   "item.red_cube.name": "AIデバッグツール",
   "item.red_cube.description": "クロスヘアのAIを左クリックで調査。右クリックで解除。",
-  "item.green_cube.name": "緑のキューブ",
-  "item.green_cube.description": "10cmのテスト用キューブ。",
   "item.black_cube.name": "黒いキューブ",
   "item.black_cube.description": "10cmのテスト用キューブ。",
   "item.white_cube.name": "白いキューブ",

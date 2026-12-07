@@ -1,5 +1,6 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene format=3 uid="uid://bk3l14lfvh5pp"]
 
+[ext_resource type="Script" uid="uid://bcj7dson3kk4b" path="res://world/world_material_body.gd" id="1_1ijpg"]
 [ext_resource type="PackedScene" path="res://doors/door.tscn" id="1_door"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_post"]
@@ -14,36 +15,39 @@ size = Vector3(1.1144, 0.1, 0.15)
 [sub_resource type="BoxShape3D" id="BoxShape3D_header"]
 size = Vector3(1.1144, 0.1, 0.15)
 
-[node name="TestDoorway" type="Node3D"]
+[node name="TestDoorway" type="Node3D" unique_id=183037567]
 
-[node name="LeftPost" type="StaticBody3D" parent="."]
+[node name="LeftPost" type="StaticBody3D" parent="." unique_id=2049844401]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5072, 1.016, 0)
+script = ExtResource("1_1ijpg")
 
-[node name="Mesh" type="MeshInstance3D" parent="LeftPost"]
+[node name="Mesh" type="MeshInstance3D" parent="LeftPost" unique_id=1531269721]
 mesh = SubResource("BoxMesh_post")
 
-[node name="Collision" type="CollisionShape3D" parent="LeftPost"]
+[node name="Collision" type="CollisionShape3D" parent="LeftPost" unique_id=1016853184]
 shape = SubResource("BoxShape3D_post")
 
-[node name="RightPost" type="StaticBody3D" parent="."]
+[node name="RightPost" type="StaticBody3D" parent="." unique_id=320789443]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5072, 1.016, 0)
+script = ExtResource("1_1ijpg")
 
-[node name="Mesh" type="MeshInstance3D" parent="RightPost"]
+[node name="Mesh" type="MeshInstance3D" parent="RightPost" unique_id=1942103138]
 mesh = SubResource("BoxMesh_post")
 
-[node name="Collision" type="CollisionShape3D" parent="RightPost"]
+[node name="Collision" type="CollisionShape3D" parent="RightPost" unique_id=719049865]
 shape = SubResource("BoxShape3D_post")
 
-[node name="Header" type="StaticBody3D" parent="."]
+[node name="Header" type="StaticBody3D" parent="." unique_id=453299734]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.082, 0)
+script = ExtResource("1_1ijpg")
 
-[node name="Mesh" type="MeshInstance3D" parent="Header"]
+[node name="Mesh" type="MeshInstance3D" parent="Header" unique_id=1888139697]
 mesh = SubResource("BoxMesh_header")
 
-[node name="Collision" type="CollisionShape3D" parent="Header"]
+[node name="Collision" type="CollisionShape3D" parent="Header" unique_id=822697248]
 shape = SubResource("BoxShape3D_header")
 
-[node name="Door" parent="." instance=ExtResource("1_door")]
+[node name="Door" parent="." unique_id=1295922391 instance=ExtResource("1_door")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4572, 0, 0)
 key_id = &"brass"
 starts_locked = true

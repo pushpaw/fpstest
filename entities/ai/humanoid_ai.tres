@@ -8,6 +8,7 @@
 [ext_resource type="Resource" path="res://entities/ai/behaviors/ai_investigate.tres" id="5_investigate"]
 [ext_resource type="Resource" path="res://entities/ai/behaviors/ai_look_around.tres" id="6_look"]
 [ext_resource type="Resource" uid="uid://debkt0vyhtdy1" path="res://entities/ai/behaviors/ai_attack.tres" id="7_gikhc"]
+[ext_resource type="Resource" uid="uid://bh7edq80r17vl" path="res://entities/ai/behaviors/ai_arm.tres" id="8_n3qnm"]
 
 [resource]
 script = ExtResource("1_profile")
@@ -15,13 +16,18 @@ sight_range = 30.0
 sight_angle_degrees = 75.0
 vision_range_factor = 300.0
 investigate_ignored_tags = Array[StringName]([&"rat"])
+alarm_bark_id = "aah"
+relief_bark_id = "whew"
+victory_bark_id = "victory"
+novelty_bark_id = "huh"
 novelty_by_tag = {
 "humanoid": 0.6,
+"impact": 0.9,
 "player": 1.0,
 "rat": 0.35,
 "world_item": 0.5
 }
-behaviors = Array[ExtResource("2_behavior")]([ExtResource("3_idle"), ExtResource("4_wander"), ExtResource("5_investigate"), ExtResource("6_look"), ExtResource("5_082bj"), ExtResource("7_gikhc")])
+behaviors = Array[ExtResource("2_behavior")]([ExtResource("3_idle"), ExtResource("4_wander"), ExtResource("5_investigate"), ExtResource("6_look"), ExtResource("5_082bj"), ExtResource("7_gikhc"), ExtResource("8_n3qnm")])
 max_aim_speed_rad_s = 1.4
 aim_error_radians = 0.09
 aim_error_per_meter = 0.008

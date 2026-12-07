@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="ItemInstance" format=3 uid="uid://vwgg56ndwfnd"]
+
+[ext_resource type="Resource" uid="uid://be1i8xhqeh3j3" path="res://items/definitions/test_grenade.tres" id="1_p1udr"]
+[ext_resource type="Script" uid="uid://dn5066m2jhbxf" path="res://items/item_instance.gd" id="2_v5k76"]
+
+[resource]
+script = ExtResource("2_v5k76")
+definition = ExtResource("1_p1udr")

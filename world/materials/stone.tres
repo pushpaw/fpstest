@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WorldMaterial" format=3 uid="uid://cl1qdx2ugyu24"]
+
+[ext_resource type="Resource" uid="uid://cpsa7ugkfmccc" path="res://sound/definitions/impact_stone.tres" id="1_yofko"]
+[ext_resource type="Script" uid="uid://dfqwufbc5uoqb" path="res://sound/sound_definition.gd" id="2_7cey4"]
+[ext_resource type="Resource" uid="uid://oly6qpwr1kau" path="res://sound/definitions/footsteps/footstep_stone_01.tres" id="3_clqdy"]
+[ext_resource type="Resource" uid="uid://6owkhxkjgx8a" path="res://sound/definitions/footsteps/footstep_stone_02.tres" id="4_sx1j4"]
+[ext_resource type="Script" uid="uid://dojxyvvmx2cs3" path="res://world/world_material.gd" id="5_lnnd7"]
+
+[resource]
+script = ExtResource("5_lnnd7")
+id = &"stone"
+bounce_restitution = 0.5
+collision_sound = ExtResource("1_yofko")
+footstep_gain_db = 1.0
+footstep_sounds = Array[ExtResource("2_7cey4")]([ExtResource("3_clqdy"), ExtResource("4_sx1j4")])

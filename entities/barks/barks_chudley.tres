@@ -2,6 +2,10 @@
 
 [ext_resource type="Script" uid="uid://bs5y575gr40eb" path="res://entities/bark_set.gd" id="1_set"]
 [ext_resource type="Script" uid="uid://c17ox64ntvlvu" path="res://entities/bark_line.gd" id="2_barkline"]
+[ext_resource type="Resource" uid="uid://dnf63ilir2lfx" path="res://entities/barks/huh_bark.tres" id="2_n5qe5"]
+[ext_resource type="Resource" uid="uid://o4hg1y4y2df0" path="res://entities/barks/aah_bark.tres" id="3_xqtpn"]
+[ext_resource type="Resource" uid="uid://rf5kvgjb5m75" path="res://entities/barks/whew_bark.tres" id="4_kd327"]
+[ext_resource type="Resource" uid="uid://40mw0itjyhbs" path="res://entities/barks/victory_bark.tres" id="5_vkxtb"]
 
 [sub_resource type="Resource" id="BarkLine_sees"]
 script = ExtResource("2_barkline")
@@ -49,4 +53,4 @@ chance_modifier = 0.5
 
 [resource]
 script = ExtResource("1_set")
-barks = Array[ExtResource("2_barkline")]([SubResource("BarkLine_sees"), SubResource("BarkLine_health"), SubResource("BarkLine_sun"), SubResource("BarkLine_box"), SubResource("BarkLine_questions")])
+barks = Array[ExtResource("2_barkline")]([SubResource("BarkLine_sees"), SubResource("BarkLine_health"), SubResource("BarkLine_sun"), SubResource("BarkLine_box"), SubResource("BarkLine_questions"), ExtResource("2_n5qe5"), ExtResource("3_xqtpn"), ExtResource("4_kd327"), ExtResource("5_vkxtb")])

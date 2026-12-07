@@ -20,6 +20,8 @@ func enter(brain) -> void:
 	state["elapsed"] = 0.0
 	brain.stop()
 	brain.set_head_yaw_degrees(0.0)
+	brain.set_head_pitch_degrees(0.0)
+	brain.set_head_pitch_degrees(0.0)
 
 func tick(brain, delta: float) -> void:
 	var state: Dictionary = brain.get_behavior_state(id)
@@ -38,3 +40,4 @@ func tick(brain, delta: float) -> void:
 
 func exit(brain) -> void:
 	brain.set_head_yaw_degrees(0.0)
+	brain.set_head_pitch_degrees(0.0)
