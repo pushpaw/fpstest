@@ -1,6 +1,8 @@
 class_name BirdSpawner
 extends Node3D
 
+const MAX_BIRDS := 15
+
 var _timer: float = 6.0
 var _birds: Array[Node3D] = []
 var _rng := RandomNumberGenerator.new()
@@ -15,9 +17,9 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(_birds[i]):
 			_birds.remove_at(i)
 	_timer -= delta
-	if _timer <= 0.0 and _birds.is_empty():
+	if _timer <= 0.0 and _birds.size() < MAX_BIRDS:
 		spawn_flock()
-		_timer = _rng.randf_range(25.0, 55.0)
+		_timer = _rng.randf_range(16.7, 36.7)
 
 
 func spawn_flock() -> void:
@@ -31,6 +33,8 @@ func spawn_flock() -> void:
 	var start_base := dir * start_dist + side * side_offset * 0.5
 	var goal_base := -dir * 260.0 + side * side_offset
 	for i in count:
+		if _birds.size() >= MAX_BIRDS:
+			break
 		var bird := Bird.new()
 		add_child(bird)
 		var behind := float(i) * _rng.randf_range(2.0, 4.0)

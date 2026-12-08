@@ -1,7 +1,7 @@
 extends Node
 
 const TICK_INTERVAL := 0.05
-const MAX_CHUNKS_PER_FRAME := 24
+const MAX_CHUNKS_PER_FRAME := 10
 const HEAT_DAMAGE_THRESHOLD := 1.0
 const MATERIALS_DIR := "res://medium/materials"
 
@@ -10,6 +10,8 @@ var wind: Vector3 = Vector3.ZERO
 var _materials: Dictionary = {}
 var _blockers: Array[AABB] = []
 var _water_aabbs: Array[AABB] = []
+var _door_blockers: Array[AABB] = []
+var _blocker_refresh_timer: float = 0.0
 var _solver: Object = null
 var _time: float = 0.0
 var _tick_accum: float = 0.0
@@ -55,7 +57,7 @@ func register_material(mat: GasMaterial) -> void:
 		return
 	_materials[mat.id] = mat
 	if _solver != null:
-		_solver.call("register_material", mat.id, mat.extinction, mat.buoyancy, _decay_from_half_life(mat.half_life_seconds), mat.diffusion_scale)
+		_solver.call("register_material", mat.id, mat.extinction, mat.buoyancy, _decay_from_half_life(mat.half_life_seconds), mat.diffusion_scale, mat.particle_transport)
 
 
 func get_material(id: StringName) -> GasMaterial:
@@ -65,7 +67,7 @@ func get_material(id: StringName) -> GasMaterial:
 	var created := _make_default_material(id)
 	_materials[id] = created
 	if _solver != null:
-		_solver.call("register_material", created.id, created.extinction, created.buoyancy, _decay_from_half_life(created.half_life_seconds), created.diffusion_scale)
+		_solver.call("register_material", created.id, created.extinction, created.buoyancy, _decay_from_half_life(created.half_life_seconds), created.diffusion_scale, created.particle_transport)
 	return created
 
 
@@ -138,8 +140,19 @@ func _scan_blockers() -> void:
 			for shape_node in water.find_children("*", "CollisionShape3D", true, false):
 				_append_shape_aabb(shape_node as CollisionShape3D, _water_aabbs)
 	if _solver != null:
-		_solver.call("set_blockers", _blockers, _water_aabbs)
+		_collect_door_blockers()
+		_solver.call("set_blockers", _blockers, _water_aabbs, _door_blockers)
 	_scan_wind_zones()
+
+
+func _collect_door_blockers() -> void:
+	_door_blockers.clear()
+	for door in get_tree().get_nodes_in_group("doors"):
+		var root := door.get_parent()
+		if root == null:
+			continue
+		for shape_node in root.find_children("*", "CollisionShape3D", true, false):
+			_append_shape_aabb(shape_node as CollisionShape3D, _door_blockers)
 
 
 func _append_shape_aabb(shape_node: CollisionShape3D, out_list: Array[AABB]) -> void:
@@ -172,6 +185,11 @@ func _physics_process(delta: float) -> void:
 	_update_weather(delta)
 	if _solver == null:
 		return
+	_blocker_refresh_timer += delta
+	if _blocker_refresh_timer >= 0.4:
+		_blocker_refresh_timer = 0.0
+		_collect_door_blockers()
+		_solver.call("set_blockers", _blockers, _water_aabbs, _door_blockers)
 	var injections: Array = []
 	injections.append_array(_pending_injections)
 	_pending_injections.clear()
@@ -199,7 +217,7 @@ func _physics_process(delta: float) -> void:
 		_scent_accum = 0.0
 		var stats_variant: Variant = _solver.call("get_debug_stats")
 		if stats_variant is Dictionary:
-			_chunk_budget = clampi(int(stats_variant.get("active_chunks", 0)) / 12, 2, MAX_CHUNKS_PER_FRAME)
+			_chunk_budget = clampi(int(stats_variant.get("active_chunks", 0)) / 28, 2, MAX_CHUNKS_PER_FRAME)
 	_solver.call("tick", delta, injections, wind, _chunk_budget)
 	_apply_heat_damage(delta)
 
@@ -254,9 +272,9 @@ func _update_weather(delta: float) -> void:
 	_shift_timer -= delta
 	if _shift_timer <= 0.0:
 		var tri := (_rng.randf() + _rng.randf() + _rng.randf() - 1.5) / 1.5
-		_wind_target_yaw += tri * deg_to_rad(75.0)
+		_wind_target_yaw += tri * deg_to_rad(150.0)
 		_shift_timer = _rng.randf_range(15.0, 35.0)
-	var wander := _rng.randf_range(-1.0, 1.0) * 0.12 * delta
+	var wander := _rng.randf_range(-1.0, 1.0) * 0.22 * delta
 	_wind_yaw += wander
 	_wind_target_yaw += wander
 	_wind_yaw = lerp_angle(_wind_yaw, _wind_target_yaw, clampf(delta * 0.6, 0.0, 1.0))
@@ -323,6 +341,12 @@ func sample_velocity(pos: Vector3) -> Vector3:
 		return Vector3.ZERO
 	var result: Variant = _solver.call("sample_velocity", pos)
 	return result if result is Vector3 else Vector3.ZERO
+
+
+func is_solid_at(pos: Vector3) -> bool:
+	if _solver == null:
+		return false
+	return bool(_solver.call("is_solid_at", pos))
 
 
 func sample_visible_density(pos: Vector3) -> float:

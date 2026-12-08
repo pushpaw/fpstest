@@ -24,6 +24,7 @@
 [ext_resource type="Resource" uid="uid://byj7y3yfnm3gq" path="res://items/throw/impact_flash.tres" id="17_4lmeg"]
 [ext_resource type="Script" uid="uid://bandqkshx0hl3" path="res://time_of_day.gd" id="20_82xsv"]
 [ext_resource type="PackedScene" uid="uid://f3m6l3lbt8hj" path="res://entities/rat.tscn" id="25_0odxb"]
+[ext_resource type="Script" uid="uid://cvjw20qvv3o34" path="res://environment/environment_zone.gd" id="28_3hyoc"]
 [ext_resource type="PackedScene" uid="uid://b7p0rtd00rw40" path="res://doors/teleport_doorway_back.tscn" id="29_qsp4k"]
 [ext_resource type="Script" uid="uid://0in34wv7phdv" path="res://world/scene_fader.gd" id="51_blkrb"]
 [ext_resource type="Script" uid="uid://2jvn1kr4n2oj" path="res://world/teleport_arrival.gd" id="52_abqjc"]
@@ -109,6 +110,9 @@ size = Vector3(1.1, 2.1, 0.37)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_5cqj1"]
 size = Vector3(1.1, 2.1, 0.37)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_r412e"]
+size = Vector3(24, 5, 20)
 
 [node name="IndoorTest" type="Node3D" unique_id=1380124966]
 
@@ -571,3 +575,20 @@ interaction = ExtResource("11_ycdy4")
 
 [node name="ReturnDoorway" parent="." unique_id=183037567 instance=ExtResource("29_qsp4k")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -9.85)
+
+[node name="Environment" type="Node3D" parent="." unique_id=1565689689]
+
+[node name="IndoorAmbient" type="Area3D" parent="Environment" unique_id=1965460974]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)
+collision_layer = 0
+script = ExtResource("28_3hyoc")
+ambient_lux = 0.1
+ambient_color = Color(1, 0.85, 0.65, 1)
+visual_fill_scale = 0.5
+ambient_db = 30.0
+wind_speed_multiplier = 0.0
+ambient_priority = 1
+volume_size = Vector3(24, 5, 20)
+
+[node name="Collision" type="CollisionShape3D" parent="Environment/IndoorAmbient" unique_id=1276239432]
+shape = SubResource("BoxShape3D_r412e")

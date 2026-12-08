@@ -63,8 +63,10 @@ read this when working on a specific system.
 - Medium field (`medium/medium_field.gd`, autoload `MediumField`): sparse
   chunked voxel gas simulation over the whole map (0.25 m cells in 16³
   chunks, dense-grid chunk storage for active chunks only, staggered
-  per-frame chunk updates (recently injected chunks prioritized, budget
-  scales with active count)). The solver core is native C++
+  per-frame chunk updates (recently injected chunks prioritized but capped
+  at half the per-tick budget so non-injected chunks cannot starve — a
+  starved chunk's frozen velocity field stalls particles into lumps;
+  budget scales with active count)). The solver core is native C++
   (`medium/native/`, GDExtension `MediumSolver`, built with
   `scons platform=linux target=editor` in that folder with godot-cpp cloned
   outside `res://`); `MediumField` is the GDScript wrapper owning the
@@ -94,6 +96,30 @@ read this when working on a specific system.
   blocked upward flow into downhill horizontal flow along the ceiling. No
   separate convection model is needed for ceiling haze, though room-wide
   spread from a single torch still takes minutes (diffusion/jet limited).
+  Smoke (`particle_transport`, currently the only such material) additionally
+  uses particle-in-cell transport: the native solver spawns tracer particles
+  at emitters, advects them per tick with the grid velocity field plus
+  buoyancy/turbulence and axis-separated solid collision (particles slide
+  along ceilings), and deposits concentration into the grid along their
+  paths (decaying with the material half-life; not serialized — the grid is
+  the save truth). This keeps the plume thin and fast-rising while deposits
+  build a real ceiling layer; grid diffusion then levels the layer. Particle
+  deposits spread to neighbors increasingly with particle age (young =
+  concentrated at the source, old = diffuse), and particle weight decays
+  faster than the grid half-life so deposits front-load near emitters.
+  Puff billboards are unshaded but tinted per-puff by the illumination
+  visibility factor at their position, so smoke dims in shadowed spaces.
+  Puffs use a custom spatial shader (vertex-billboarded MultiMesh quads)
+  that fades alpha by scene-depth difference (soft particles), so
+  billboards blend into walls/ceilings without hard intersection edges.
+  Blocker rasterization uses a cell-center test for static/water blockers
+  (volume-overlap would dilate walls into nearby emitters and trap them),
+  but volume-overlap for door blockers so sub-cell-thin panels/frames
+  (0.045 m) still register at 0.25 m cells; door panels/frames are tracked
+  as dynamic blockers refreshed at 2.5 Hz (affected chunks re-rasterized),
+  so closed doors seal rooms and open ones flow. Particle/puff spawns
+  landing in solid cells are skipped, and movement never enters a solid
+  cell.
   Chunks (quantized) and the material registry serialize through save/load;
   scene changes clear the field. Test emitters: `SmokeSource` and
   `DenseGasSource` in `main.tscn`; torches emit smoke/heat from their `Tip`
@@ -101,7 +127,8 @@ read this when working on a specific system.
 - Birds (`environment/bird.gd` + `environment/bird_spawner.gd`, spawner node
   in `main.tscn`): purely ambient V-shaped silhouettes (unshaded dark boxes,
   1.8 m wingspan, each arm bending at its midpoint via elbow pivots). Groups
-  of 1–3 spawn 150–220 m out at 60–100 m altitude every 25–55 s, cross the
+  of 1–3 spawn 150–220 m out at 60–100 m altitude every ~17–37 s (flocks
+  overlap; hard cap 15 birds), cross the
   map along a wandering seek path (limited turn rate + sinusoidal heading
   noise, loose lateral/behind offsets), and despawn 320 m from origin. Wing
   animation cycles per bird: glides 4–6 s (slight dihedral), then flaps
@@ -525,7 +552,10 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
 - Environment: `environment/environment_zone.tscn` supplies `ambient_lux` and
   `ambient_db`; `SoundManager.get_ambient_db_at` and `Illumination` read zones.
   `OutdoorAmbient` (lux 0.5) and `IndoorAmbient` (lux 0.1) live under
-  `Environment`; both use 30 dB ambient. WorldEnvironment ambient energy is 0.
+  `Environment`; both use 30 dB ambient. Wind zones mirror these volumes
+  for the medium solver: the BackRoom `IndoorAmbient` and the whole-room
+  zone in `indoor_test` use `wind_speed_multiplier = 0` (still air indoors),
+  while the hall/outdoors take the global weather wind. WorldEnvironment ambient energy is 0.
 - World materials (`world/`): `WorldMaterial` resources carry per-surface
   `bounce_restitution`, `collision_sound`, `footstep_gain_db`, and optional
   `footstep_sounds` variants. `WorldMaterialBody` (StaticBody3D) holds a

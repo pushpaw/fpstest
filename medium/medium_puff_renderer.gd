@@ -9,19 +9,20 @@ var _multimesh: MultiMesh
 var _puffs: Array = []
 var _spawn_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
+var _probe: Node3D
+var _illumination: Node
+var _frame_idx: int = 0
 
 func _ready() -> void:
 	_rng.randomize()
 	_field = get_node_or_null("/root/MediumField")
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.albedo_texture = _make_radial_texture()
-	mat.vertex_color_use_as_albedo = true
-	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var shader := Shader.new()
+	shader.code = _shader_code()
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("puff_texture", _make_radial_texture())
 	quad.material = mat
 	_multimesh = MultiMesh.new()
 	_multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -33,6 +34,9 @@ func _ready() -> void:
 	instance.multimesh = _multimesh
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
+	_probe = Node3D.new()
+	_probe.name = "IlluminationProbe"
+	add_child(_probe)
 	_clear_instances()
 
 func _process(delta: float) -> void:
@@ -45,6 +49,40 @@ func _process(delta: float) -> void:
 		_spawn_timer = 0.0
 		_spawn_puffs()
 	_update_puffs(delta)
+
+func _shader_code() -> String:
+	return """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+
+uniform sampler2D puff_texture : repeat_disable, filter_linear;
+uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
+uniform float soft_distance : hint_range(0.05, 3.0) = 0.6;
+
+varying float view_depth;
+
+void vertex() {
+	vec3 center = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	float scale_x = length(MODELVIEW_MATRIX[0].xyz);
+	float scale_y = length(MODELVIEW_MATRIX[1].xyz);
+	vec3 billboard_pos = center + vec3(VERTEX.x * scale_x, VERTEX.y * scale_y, 0.0);
+	POSITION = PROJECTION_MATRIX * vec4(billboard_pos, 1.0);
+	view_depth = -billboard_pos.z;
+}
+
+void fragment() {
+	float raw_depth = texture(depth_texture, SCREEN_UV).r;
+	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, raw_depth);
+	vec4 view_pos = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
+	view_pos /= view_pos.w;
+	float scene_depth = -view_pos.z;
+	float soft = clamp((scene_depth - view_depth) / soft_distance, 0.0, 1.0);
+	vec4 tex = texture(puff_texture, UV);
+	ALBEDO = COLOR.rgb;
+	ALPHA = COLOR.a * tex.a * soft;
+}
+"""
+
 
 func _make_radial_texture() -> ImageTexture:
 	var size := 128
@@ -76,12 +114,14 @@ func _spawn_puffs() -> void:
 			_rng.randf_range(-emitter.radius, emitter.radius) * 0.5,
 			_rng.randf_range(-emitter.radius, emitter.radius) * 0.5
 		)
+		if bool(_field.call("is_solid_at", pos)):
+			continue
 		var vel: Vector3 = emitter.initial_velocity + _field.call("sample_velocity", pos)
 		_puffs.append({
 			"pos": pos,
 			"vel": vel,
 			"life": 0.0,
-			"max_life": _rng.randf_range(2.5, 5.0),
+			"max_life": _rng.randf_range(3.5, 7.0),
 			"scale": _rng.randf_range(0.8, 1.6) * (0.6 + emitter.radius),
 			"material_id": emitter.material_id,
 			"color": mat.color,
@@ -89,8 +129,12 @@ func _spawn_puffs() -> void:
 		})
 
 func _update_puffs(delta: float) -> void:
+	_frame_idx += 1
 	var write_index := 0
 	var i := 0
+	if _illumination == null:
+		_illumination = get_node_or_null("/root/Illumination")
+	var bright_cache := {}
 	while i < _puffs.size():
 		var puff: Dictionary = _puffs[i]
 		puff["life"] = float(puff["life"]) + delta
@@ -99,10 +143,31 @@ func _update_puffs(delta: float) -> void:
 			continue
 		var pos: Vector3 = puff["pos"]
 		var field_vel: Vector3 = _field.call("sample_velocity", pos)
+		var heat: float = float(_field.call("sample_heat", pos))
 		var vel: Vector3 = puff["vel"]
-		vel = vel.lerp(field_vel, clampf(delta * 1.5, 0.0, 1.0))
-		vel.y += float(puff["buoyancy"]) * 0.25 * delta
-		pos += vel * delta
+		var target: Vector3 = field_vel
+		target.y += tanh(float(puff["buoyancy"])) * 1.0 + minf(heat, 2.0) * 0.35
+		vel = vel.lerp(target, 1.0 - exp(-3.0 * delta))
+		vel.x += _rng.randf_range(-0.6, 0.6) * delta
+		vel.z += _rng.randf_range(-0.6, 0.6) * delta
+		var trial := pos
+		trial.x += vel.x * delta
+		if not _field.call("is_solid_at", trial):
+			pos.x = trial.x
+		else:
+			vel.x = 0.0
+		trial = pos
+		trial.z += vel.z * delta
+		if not _field.call("is_solid_at", trial):
+			pos.z = trial.z
+		else:
+			vel.z = 0.0
+		trial = pos
+		trial.y += vel.y * delta
+		if not _field.call("is_solid_at", trial):
+			pos.y = trial.y
+		else:
+			vel.y = 0.0
 		puff["pos"] = pos
 		puff["vel"] = vel
 		_puffs[i] = puff
@@ -110,12 +175,23 @@ func _update_puffs(delta: float) -> void:
 		var density := float(_field.call("sample_gas", pos, material_id))
 		var age_ratio := float(puff["life"]) / float(puff["max_life"])
 		var fade := sin(clampf(age_ratio, 0.0, 1.0) * PI)
-		var alpha := clampf(density * 0.1, 0.0, 0.5) * fade
+		var alpha := clampf(0.26 + sqrt(maxf(density, 0.0)) * 0.32, 0.0, 0.6) * fade
 		var s := float(puff["scale"]) * (0.6 + age_ratio * 1.6)
 		var basis := Basis(Vector3(s, 0, 0), Vector3(0, s, 0), Vector3(0, 0, s))
 		_multimesh.set_instance_transform(write_index, Transform3D(basis, pos))
 		var base_color: Color = puff["color"]
-		_multimesh.set_instance_color(write_index, Color(base_color.r, base_color.g, base_color.b, alpha))
+		var bright: float = float(puff.get("bright", 0.7))
+		if (i + _frame_idx) % 4 == 0:
+			var cell_key := Vector3i(pos.round())
+			var cached: float = bright_cache.get(cell_key, -1.0)
+			if cached >= 0.0:
+				bright = cached
+			elif _illumination != null and _probe != null:
+				_probe.global_position = pos
+				bright = clampf(0.22 + 0.78 * float(_illumination.call("get_visibility_factor", _probe)), 0.22, 1.0)
+				bright_cache[cell_key] = bright
+			puff["bright"] = bright
+		_multimesh.set_instance_color(write_index, Color(base_color.r * bright, base_color.g * bright, base_color.b * bright, alpha))
 		write_index += 1
 		i += 1
 	for j in range(write_index, MAX_PUFFS):

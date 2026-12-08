@@ -6,7 +6,8 @@
 script = ExtResource("1_gas")
 id = &"smoke"
 color = Color(0.65, 0.65, 0.65, 1)
-extinction = 0.9
+extinction = 0.75
 buoyancy = 1.6
 half_life_seconds = 30.0
-diffusion_scale = 0.55
+diffusion_scale = 1.2
+particle_transport = true

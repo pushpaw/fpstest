@@ -70,5 +70,5 @@ func _process(delta: float) -> void:
 		var target_yaw := atan2(wind.x, wind.z)
 		var rate := clampf(1.0 + speed * 0.8, 1.0, 4.0)
 		_arrow.rotation.y = lerp_angle(_arrow.rotation.y, target_yaw, clampf(delta * rate, 0.0, 1.0))
-	var droop := clampf(0.35 - speed * 0.12, 0.0, 0.35)
+	var droop := clampf(0.12 - speed * 0.05, 0.0, 0.12)
 	_arrow.rotation.x = lerpf(_arrow.rotation.x, droop, clampf(delta * 3.0, 0.0, 1.0))

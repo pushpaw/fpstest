@@ -36,14 +36,15 @@ MediumSolver::~MediumSolver() {
 }
 
 void MediumSolver::_bind_methods() {
-	ClassDB::bind_method(D_METHOD("register_material", "id", "extinction", "buoyancy", "decay", "diffusion"), &MediumSolver::register_material);
-	ClassDB::bind_method(D_METHOD("set_blockers", "blockers", "waters"), &MediumSolver::set_blockers);
+	ClassDB::bind_method(D_METHOD("register_material", "id", "extinction", "buoyancy", "decay", "diffusion", "particle_transport"), &MediumSolver::register_material);
+	ClassDB::bind_method(D_METHOD("set_blockers", "blockers", "waters", "doors"), &MediumSolver::set_blockers);
 	ClassDB::bind_method(D_METHOD("set_wind_zones", "zones"), &MediumSolver::set_wind_zones);
 	ClassDB::bind_method(D_METHOD("clear_chunks"), &MediumSolver::clear_chunks);
 	ClassDB::bind_method(D_METHOD("tick", "dt", "injections", "wind", "chunks_per_tick"), &MediumSolver::tick);
 	ClassDB::bind_method(D_METHOD("sample_gas", "pos", "material"), &MediumSolver::sample_gas);
 	ClassDB::bind_method(D_METHOD("sample_heat", "pos"), &MediumSolver::sample_heat);
 	ClassDB::bind_method(D_METHOD("sample_velocity", "pos"), &MediumSolver::sample_velocity);
+	ClassDB::bind_method(D_METHOD("is_solid_at", "pos"), &MediumSolver::is_solid_at);
 	ClassDB::bind_method(D_METHOD("sample_visible_density", "pos"), &MediumSolver::sample_visible_density);
 	ClassDB::bind_method(D_METHOD("integrate_optical_depth", "from", "to"), &MediumSolver::integrate_optical_depth);
 	ClassDB::bind_method(D_METHOD("get_debug_stats"), &MediumSolver::get_debug_stats);
@@ -124,6 +125,7 @@ void MediumSolver::_rasterize_solids(Chunk *chunk) {
 	Vector3 origin((double)chunk->coord.x * CHUNK_SIZE, (double)chunk->coord.y * CHUNK_SIZE, (double)chunk->coord.z * CHUNK_SIZE);
 	Vector3 chunk_max = origin + Vector3(CHUNK_SIZE, CHUNK_SIZE, CHUNK_SIZE);
 	std::vector<const AABB *> local;
+	std::vector<const AABB *> local_doors;
 	for (const AABB &b : _blockers) {
 		if (aabb_intersects_box(b, origin, chunk_max)) {
 			local.push_back(&b);
@@ -134,7 +136,12 @@ void MediumSolver::_rasterize_solids(Chunk *chunk) {
 			local.push_back(&w);
 		}
 	}
-	if (local.empty()) {
+	for (const AABB &d : _door_blockers) {
+		if (aabb_intersects_box(d, origin, chunk_max)) {
+			local_doors.push_back(&d);
+		}
+	}
+	if (local.empty() && local_doors.empty()) {
 		return;
 	}
 	_rasterize_calls++;
@@ -150,8 +157,33 @@ void MediumSolver::_rasterize_solids(Chunk *chunk) {
 			for (int cy = y0; cy <= y1; cy++) {
 				for (int cx = x0; cx <= x1; cx++) {
 					Vector3 center = origin + Vector3((cx + 0.5) * CELL_SIZE, (cy + 0.5) * CELL_SIZE, (cz + 0.5) * CELL_SIZE);
-					if (_point_in_aabb(*b, center)) {
-						chunk->solid[(size_t)_idx(IVec{cx, cy, cz})] = 1;
+					for (const AABB *b : local) {
+						if (_point_in_aabb(*b, center)) {
+							chunk->solid[(size_t)_idx(IVec{cx, cy, cz})] = 1;
+							break;
+						}
+					}
+				}
+			}
+		}
+		// Door blockers (panels/frames) are thinner than a cell, so they use
+		// volume-overlap instead of the center test above.
+		Vector3 dmin = origin;
+		for (const AABB *b : local_doors) {
+			int dx0 = std::max(0, (int)std::floor((b->position.x - origin.x) / CELL_SIZE));
+			int dy0 = std::max(0, (int)std::floor((b->position.y - origin.y) / CELL_SIZE));
+			int dz0 = std::max(0, (int)std::floor((b->position.z - origin.z) / CELL_SIZE));
+			int dx1 = std::min(CHUNK_CELLS - 1, (int)std::floor((b->position.x + b->size.x - origin.x) / CELL_SIZE));
+			int dy1 = std::min(CHUNK_CELLS - 1, (int)std::floor((b->position.y + b->size.y - origin.y) / CELL_SIZE));
+			int dz1 = std::min(CHUNK_CELLS - 1, (int)std::floor((b->position.z + b->size.z - origin.z) / CELL_SIZE));
+			for (int cz = dz0; cz <= dz1; cz++) {
+				for (int cy = dy0; cy <= dy1; cy++) {
+					for (int cx = dx0; cx <= dx1; cx++) {
+						Vector3 cell_min = dmin + Vector3(cx * CELL_SIZE, cy * CELL_SIZE, cz * CELL_SIZE);
+						Vector3 cell_max = cell_min + Vector3(CELL_SIZE, CELL_SIZE, CELL_SIZE);
+						if (aabb_intersects_box(*b, cell_min, cell_max)) {
+							chunk->solid[(size_t)_idx(IVec{cx, cy, cz})] = 1;
+						}
 					}
 				}
 			}
@@ -196,7 +228,7 @@ MediumSolver::MaterialParams MediumSolver::_ensure_material(const std::string &i
 	return p;
 }
 
-void MediumSolver::register_material(const String &p_id, double p_extinction, double p_buoyancy, double p_decay, double p_diffusion) {
+void MediumSolver::register_material(const String &p_id, double p_extinction, double p_buoyancy, double p_decay, double p_diffusion, bool p_particle_transport) {
 	std::string id = to_std(p_id);
 	if (id.empty()) {
 		return;
@@ -206,17 +238,46 @@ void MediumSolver::register_material(const String &p_id, double p_extinction, do
 	p.buoyancy = p_buoyancy;
 	p.decay = p_decay;
 	p.diffusion = p_diffusion;
+	p.particle_transport = p_particle_transport;
 	_materials[id] = p;
 }
 
-void MediumSolver::set_blockers(const Array &p_blockers, const Array &p_waters) {
+void MediumSolver::set_blockers(const Array &p_blockers, const Array &p_waters, const Array &p_doors) {
+	std::vector<AABB> old_doors = _door_blockers;
 	_blockers.clear();
 	_waters.clear();
+	_door_blockers.clear();
 	for (int64_t i = 0; i < p_blockers.size(); i++) {
 		_blockers.push_back(static_cast<AABB>(p_blockers[i]));
 	}
 	for (int64_t i = 0; i < p_waters.size(); i++) {
 		_waters.push_back(static_cast<AABB>(p_waters[i]));
+	}
+	for (int64_t i = 0; i < p_doors.size(); i++) {
+		_door_blockers.push_back(static_cast<AABB>(p_doors[i]));
+	}
+	for (Chunk *chunk : _active) {
+		Vector3 origin((double)chunk->coord.x * CHUNK_SIZE, (double)chunk->coord.y * CHUNK_SIZE, (double)chunk->coord.z * CHUNK_SIZE);
+		Vector3 chunk_max = origin + Vector3(CHUNK_SIZE, CHUNK_SIZE, CHUNK_SIZE);
+		bool affected = false;
+		for (const AABB &b : old_doors) {
+			if (aabb_intersects_box(b, origin, chunk_max)) {
+				affected = true;
+				break;
+			}
+		}
+		if (!affected) {
+			for (const AABB &b : _door_blockers) {
+				if (aabb_intersects_box(b, origin, chunk_max)) {
+					affected = true;
+					break;
+				}
+			}
+		}
+		if (affected) {
+			chunk->solid.assign(4096, 0);
+			_rasterize_solids(chunk);
+		}
 	}
 }
 
@@ -268,6 +329,7 @@ void MediumSolver::tick(double p_dt, const Array &p_injections, const Vector3 &p
 		double heat = static_cast<double>(d["heat"]);
 		_inject(pos, mat, amount, radius, vel, heat);
 	}
+	_update_particles(p_dt, p_wind);
 	if (_active.empty()) {
 		double empty_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tick_start).count();
 		_tick_last_ms = empty_ms;
@@ -298,7 +360,8 @@ void MediumSolver::tick(double p_dt, const Array &p_injections, const Vector3 &p
 	};
 	if (!priority.empty()) {
 		int64_t pstart = _priority_cursor % (int64_t)priority.size();
-		int64_t pcount = std::min<int64_t>(p_chunks_per_tick, (int64_t)priority.size());
+		int64_t priority_cap = std::max<int64_t>(p_chunks_per_tick / 2, 1);
+		int64_t pcount = std::min<int64_t>(priority_cap, (int64_t)priority.size());
 		for (int64_t n = 0; n < pcount; n++) {
 			run_one(priority[(size_t)((pstart + n) % (int64_t)priority.size())]);
 		}
@@ -334,7 +397,10 @@ void MediumSolver::_inject(const Vector3 &pos, const std::string &mat, double am
 	if (amount <= 0.0 && heat_amount <= 0.0) {
 		return;
 	}
-	_ensure_material(mat);
+	MaterialParams params = _ensure_material(mat);
+	if (amount > 0.0 && params.particle_transport) {
+		_spawn_particles(pos, mat, amount, radius, velocity);
+	}
 	IVec center = _cell_coord(pos);
 	int rad = (int)std::ceil(std::max(radius, CELL_SIZE) / CELL_SIZE);
 	for (int cz = center.z - rad; cz <= center.z + rad; cz++) {
@@ -360,7 +426,7 @@ void MediumSolver::_inject(const Vector3 &pos, const std::string &mat, double am
 				if (chunk->solid[(size_t)idx] != 0) {
 					continue;
 				}
-				if (amount > 0.0) {
+				if (amount > 0.0 && !params.particle_transport) {
 					std::vector<float> &arr = chunk->cells[mat];
 					if (arr.empty()) {
 						arr.assign(4096, 0.0f);
@@ -383,6 +449,156 @@ void MediumSolver::_inject(const Vector3 &pos, const std::string &mat, double am
 	}
 }
 
+double MediumSolver::_rand01() {
+	_rng_state ^= _rng_state << 13;
+	_rng_state ^= _rng_state >> 17;
+	_rng_state ^= _rng_state << 5;
+	return (double)(_rng_state >> 8) / 16777216.0;
+}
+
+bool MediumSolver::_cell_is_solid(const IVec &cell) {
+	Chunk *chunk = _get_chunk(_chunk_of_cell(cell), false);
+	if (chunk == nullptr) {
+		return false;
+	}
+	IVec local = cell - chunk->coord * CHUNK_CELLS;
+	return chunk->solid[(size_t)_idx(local)] != 0;
+}
+
+void MediumSolver::_spawn_particles(const Vector3 &pos, const std::string &mat, double amount, double radius, const Vector3 &velocity) {
+	double expected = amount * PARTICLE_SPAWN_SCALE;
+	int count = (int)std::floor(expected);
+	if (_rand01() < expected - (double)count) {
+		count++;
+	}
+	if (count <= 0) {
+		return;
+	}
+	float w = (float)(amount / (double)count);
+	for (int i = 0; i < count && (int64_t)_particles.size() < PARTICLE_MAX; i++) {
+		Vector3 off;
+		for (int tries = 0; tries < 8; tries++) {
+			off = Vector3(_rand01() * 2.0 - 1.0, _rand01() * 2.0 - 1.0, _rand01() * 2.0 - 1.0);
+			double l2 = off.length_squared();
+			if (l2 <= 1.0 && l2 > 0.0001) {
+				off = off * (radius * std::cbrt(_rand01()) / std::sqrt(l2));
+				break;
+			}
+			off = Vector3();
+		}
+		Particle p;
+		p.pos = pos + off;
+		if (_cell_is_solid(_cell_coord(p.pos))) {
+			continue;
+		}
+		p.vel = velocity + Vector3(_rand01() - 0.5, _rand01() - 0.5, _rand01() - 0.5) * 0.2;
+		p.material = mat;
+		p.weight = w;
+		p.age = 0.0f;
+		_particles.push_back(p);
+	}
+}
+
+void MediumSolver::_update_particles(double dt, const Vector3 &wind) {
+	(void)wind;
+	if (_particles.empty()) {
+		return;
+	}
+	double sub_dt = dt * 0.5;
+	int substeps = dt > 0.03 ? 2 : 1;
+	if (substeps == 1) {
+		sub_dt = dt;
+	}
+	for (int s = 0; s < substeps; s++) {
+		for (int64_t i = (int64_t)_particles.size() - 1; i >= 0; i--) {
+			Particle &p = _particles[(size_t)i];
+			MaterialParams params = _ensure_material(p.material);
+			IVec pcell = _cell_coord(p.pos);
+			Chunk *pchunk = _get_chunk(_chunk_of_cell(pcell), false);
+			Vector3 gv = pchunk != nullptr ? _velocity_at_cell(pcell) : Vector3();
+			double heat = 0.0;
+			bool cur_solid = false;
+			if (pchunk != nullptr) {
+				IVec plocal = pcell - pchunk->coord * CHUNK_CELLS;
+				int pidx = _idx(plocal);
+				heat = (double)pchunk->heat[(size_t)pidx];
+				cur_solid = pchunk->solid[(size_t)pidx] != 0;
+			}
+			Vector3 target = gv;
+			target.y += std::tanh(params.buoyancy) * 1.0 + std::min(heat, 2.0) * 0.35;
+			double blend = 1.0 - std::exp(-3.0 * sub_dt);
+			p.vel = p.vel.lerp(target, blend);
+			p.vel.x += (float)((_rand01() - 0.5) * 2.0 * PARTICLE_TURB * sub_dt);
+			p.vel.y += (float)((_rand01() - 0.5) * 0.8 * PARTICLE_TURB * sub_dt);
+			p.vel.z += (float)((_rand01() - 0.5) * 2.0 * PARTICLE_TURB * sub_dt);
+			Vector3 trial = p.pos;
+			trial.x += p.vel.x * (float)sub_dt;
+			if (!_cell_is_solid(_cell_coord(trial))) {
+				p.pos.x = trial.x;
+			} else {
+				p.vel.x = 0.0f;
+			}
+			trial = p.pos;
+			trial.z += p.vel.z * (float)sub_dt;
+			if (!_cell_is_solid(_cell_coord(trial))) {
+				p.pos.z = trial.z;
+			} else {
+				p.vel.z = 0.0f;
+			}
+			trial = p.pos;
+			trial.y += p.vel.y * (float)sub_dt;
+			if (!_cell_is_solid(_cell_coord(trial))) {
+				p.pos.y = trial.y;
+			} else {
+				p.vel.y = 0.0f;
+			}
+			p.age += (float)sub_dt;
+			p.weight *= (float)std::exp(-std::max(params.decay, PARTICLE_DECAY) * sub_dt);
+			bool dead = p.age > PARTICLE_LIFETIME || p.weight < 0.0005f;
+			IVec cell = _cell_coord(p.pos);
+			IVec cc = _chunk_of_cell(cell);
+			if (!_in_domain(cc)) {
+				dead = true;
+			}
+			if (!dead && p.weight > 0.0f) {
+				float total_deposit = p.weight * (float)PARTICLE_DEPOSIT * (float)sub_dt;
+				float center_share = 1.0f / (1.0f + p.age * 0.55f);
+				float side_share = (1.0f - center_share) / 6.0f;
+				auto deposit_at = [&](const IVec &target_cell, float amount) {
+					IVec tcc = _chunk_of_cell(target_cell);
+					if (!_in_domain(tcc)) {
+						return;
+					}
+					Chunk *chunk = _get_chunk(tcc, true);
+					if (chunk == nullptr) {
+						return;
+					}
+					IVec tlocal = target_cell - chunk->coord * CHUNK_CELLS;
+					int tidx = _idx(tlocal);
+					if (chunk->solid[(size_t)tidx] != 0) {
+						return;
+					}
+					std::vector<float> &arr = chunk->cells[p.material];
+					if (arr.empty()) {
+						arr.assign(4096, 0.0f);
+					}
+					arr[(size_t)tidx] += amount;
+					chunk->expand_dirty(tlocal);
+				};
+				static const IVec OFFS[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+				for (int o = 0; o < 6; o++) {
+					deposit_at(cell + OFFS[o], total_deposit * side_share);
+				}
+				deposit_at(cell, total_deposit * center_share);
+			}
+			if (dead) {
+				_particles[(size_t)i] = _particles.back();
+				_particles.pop_back();
+			}
+		}
+	}
+}
+
 static double smoothstep(double from, double to, double x) {
 	double t = clampd((x - from) / (to - from), 0.0, 1.0);
 	return t * t * (3.0 - 2.0 * t);
@@ -394,8 +610,7 @@ bool MediumSolver::_update_chunk(Chunk *chunk, double dt, const Vector3 &wind) {
 	if (max_c.x < min_c.x || max_c.y < min_c.y || max_c.z < min_c.z) {
 		return false;
 	}
-	int substeps = (int)std::ceil(dt / 0.05);
-	substeps = std::max(1, std::min(substeps, 4));
+	int substeps = dt > 0.25 ? 2 : 1;
 	double sub_dt = dt / (double)substeps;
 	std::vector<std::string> ids;
 	ids.reserve(chunk->cells.size() + 1);
@@ -422,7 +637,7 @@ bool MediumSolver::_update_chunk(Chunk *chunk, double dt, const Vector3 &wind) {
 				bool any = chunk->heat[(size_t)idx] > 0.05f;
 				if (!any) {
 					for (auto &kv : chunk->cells) {
-						if (kv.second[(size_t)idx] > (kv.first.rfind("scent_", 0) == 0 ? 0.15f : 0.0005f)) {
+						if (kv.second[(size_t)idx] > (kv.first.rfind("scent_", 0) == 0 ? 0.15f : 0.004f)) {
 							any = true;
 							break;
 						}
@@ -519,7 +734,7 @@ void MediumSolver::_update_velocity(Chunk *chunk, const IVec &min_c, const IVec 
 	std::vector<float> next_z = chunk->vel_z;
 	double drag = std::exp(-VELOCITY_DRAG * dt);
 	double avg_mix = clampd(0.35 * dt, 0.0, 0.4);
-	double wind_mix = clampd(0.3 * dt, 0.0, 1.0);
+	double wind_mix = clampd(0.9 * dt, 0.0, 1.0);
 	for (int cz = min_c.z; cz <= max_c.z; cz++) {
 		for (int cy = min_c.y; cy <= max_c.y; cy++) {
 			for (int cx = min_c.x; cx <= max_c.x; cx++) {
@@ -743,7 +958,7 @@ void MediumSolver::_update_channel(Chunk *chunk, const std::string &mat_id, bool
 	}
 	if (is_heat) {
 		chunk->heat = std::move(next);
-	} else if (max_val <= (mat_id.rfind("scent_", 0) == 0 ? 0.15f : 0.0005f)) {
+	} else if (max_val <= (mat_id.rfind("scent_", 0) == 0 ? 0.15f : 0.004f)) {
 		chunk->cells.erase(mat_id);
 	} else {
 		chunk->cells[mat_id] = std::move(next);
@@ -853,6 +1068,10 @@ double MediumSolver::sample_heat(const Vector3 &p_pos) {
 	return _trilinear("__heat", p_pos);
 }
 
+bool MediumSolver::is_solid_at(const Vector3 &p_pos) {
+	return _cell_is_solid(_cell_coord(p_pos));
+}
+
 Vector3 MediumSolver::sample_velocity(const Vector3 &p_pos) {
 	Vector3 f = p_pos / CELL_SIZE - Vector3(0.5, 0.5, 0.5);
 	IVec base{(int)std::floor(f.x), (int)std::floor(f.y), (int)std::floor(f.z)};
@@ -911,6 +1130,7 @@ double MediumSolver::integrate_optical_depth(const Vector3 &p_from, const Vector
 Dictionary MediumSolver::get_debug_stats() {
 	Dictionary d;
 	d["active_chunks"] = (int64_t)_active.size();
+	d["particles"] = (int64_t)_particles.size();
 	d["materials"] = (int64_t)_materials.size();
 	d["time"] = _time;
 	d["wind"] = _wind;
@@ -1023,7 +1243,7 @@ void MediumSolver::apply_chunks(const Array &p_chunks) {
 					bool any = chunk->heat[(size_t)idx] > 0.05f;
 					if (!any) {
 						for (auto &kv : chunk->cells) {
-							if (kv.second[(size_t)idx] > (kv.first.rfind("scent_", 0) == 0 ? 0.15f : 0.0005f)) {
+							if (kv.second[(size_t)idx] > (kv.first.rfind("scent_", 0) == 0 ? 0.15f : 0.004f)) {
 								any = true;
 								break;
 							}

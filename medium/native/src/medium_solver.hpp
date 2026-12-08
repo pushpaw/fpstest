@@ -30,14 +30,15 @@ public:
 	MediumSolver();
 	~MediumSolver();
 
-	void register_material(const String &p_id, double p_extinction, double p_buoyancy, double p_decay, double p_diffusion);
-	void set_blockers(const Array &p_blockers, const Array &p_waters);
+	void register_material(const String &p_id, double p_extinction, double p_buoyancy, double p_decay, double p_diffusion, bool p_particle_transport);
+	void set_blockers(const Array &p_blockers, const Array &p_waters, const Array &p_doors);
 	void set_wind_zones(const Array &p_zones);
 	void clear_chunks();
 	void tick(double p_dt, const Array &p_injections, const Vector3 &p_wind, int64_t p_chunks_per_tick);
 	double sample_gas(const Vector3 &p_pos, const String &p_material);
 	double sample_heat(const Vector3 &p_pos);
 	Vector3 sample_velocity(const Vector3 &p_pos);
+	bool is_solid_at(const Vector3 &p_pos);
 	double sample_visible_density(const Vector3 &p_pos);
 	double integrate_optical_depth(const Vector3 &p_from, const Vector3 &p_to);
 	Dictionary get_debug_stats();
@@ -61,6 +62,15 @@ private:
 		double buoyancy = 0.0;
 		double decay = 0.05;
 		double diffusion = 1.0;
+		bool particle_transport = false;
+	};
+
+	struct Particle {
+		Vector3 pos;
+		Vector3 vel;
+		std::string material;
+		float weight = 0.0f;
+		float age = 0.0f;
 	};
 
 	struct Chunk {
@@ -103,6 +113,12 @@ private:
 	static constexpr int DOMAIN_MIN_Z = -6;
 	static constexpr double HEAT_BUOYANCY = 1.2;
 	static constexpr double CEIL_JET = 20.0;
+	static constexpr int64_t PARTICLE_MAX = 8192;
+	static constexpr double PARTICLE_SPAWN_SCALE = 8.0;
+	static constexpr double PARTICLE_DEPOSIT = 0.75;
+	static constexpr double PARTICLE_DECAY = 0.4;
+	static constexpr double PARTICLE_LIFETIME = 14.0;
+	static constexpr double PARTICLE_TURB = 1.2;
 	static constexpr double HEAT_DIFFUSION = 0.08;
 	static constexpr double HEAT_DECAY = 0.8;
 	static constexpr double BASE_DIFFUSION = 0.06;
@@ -110,10 +126,13 @@ private:
 	static constexpr double MAX_SPEED = 8.0;
 
 	std::unordered_map<std::string, MaterialParams> _materials;
+	std::vector<Particle> _particles;
+	uint32_t _rng_state = 2463534242u;
 	std::vector<Chunk *> _grid;
 	std::vector<Chunk *> _active;
 	std::vector<AABB> _blockers;
 	std::vector<AABB> _waters;
+	std::vector<AABB> _door_blockers;
 	std::vector<WindZone> _wind_zones;
 	Vector3 _wind;
 	double _time = 0.0;
@@ -135,6 +154,10 @@ private:
 	Vector3 _local_wind(const Vector3 &pos, const Vector3 &global_wind) const;
 	MaterialParams _default_params(const std::string &id) const;
 	void _inject(const Vector3 &pos, const std::string &mat, double amount, double radius, const Vector3 &velocity, double heat_amount);
+	void _spawn_particles(const Vector3 &pos, const std::string &mat, double amount, double radius, const Vector3 &velocity);
+	void _update_particles(double dt, const Vector3 &wind);
+	double _rand01();
+	bool _cell_is_solid(const IVec &cell);
 	bool _update_chunk(Chunk *chunk, double dt, const Vector3 &wind);
 	void _update_velocity(Chunk *chunk, const IVec &min_c, const IVec &max_c, double dt, const Vector3 &wind);
 	void _update_channel(Chunk *chunk, const std::string &mat_id, bool is_heat, const IVec &min_c, const IVec &max_c, double dt);

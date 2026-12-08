@@ -125,10 +125,10 @@ size = Vector3(0.5, 4, 20)
 size = Vector3(0.5, 4, 20)
 
 [sub_resource type="BoxMesh" id="BoxMesh_back_floor"]
-size = Vector3(16, 0.5, 12)
+size = Vector3(16, 0.5, 12.250977)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_back_floor"]
-size = Vector3(16, 0.5, 12)
+size = Vector3(16, 0.5, 12.251)
 
 [sub_resource type="BoxMesh" id="BoxMesh_back_side"]
 size = Vector3(0.5, 4, 12)
@@ -280,19 +280,19 @@ albedo_color = Color(0.45, 0.45, 0.48, 1)
 roughness = 0.9
 
 [sub_resource type="BoxMesh" id="BoxMesh_ntx8l"]
-size = Vector3(0.5, 4.5, 8)
+size = Vector3(0.5, 3.9969482, 8)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_uatky"]
 size = Vector3(0.5, 4.5, 8)
 
 [sub_resource type="BoxMesh" id="BoxMesh_rqtf5"]
-size = Vector3(0.5, 4.5, 8)
+size = Vector3(0.5, 3.999878, 8)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1vm84"]
 size = Vector3(0.5, 4.5, 8)
 
 [sub_resource type="BoxMesh" id="BoxMesh_b17eg"]
-size = Vector3(4.5, 4.5, 0.5)
+size = Vector3(4.5, 3.9994507, 0.5)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ntx8l"]
 size = Vector3(4.5, 4.5, 0.5)
@@ -442,6 +442,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.25, 16)
 script = ExtResource("1_come4")
 
 [node name="Mesh" type="MeshInstance3D" parent="Room/BackRoom/Ceiling" unique_id=692403416]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.12548828)
 material_override = ExtResource("1_1bvp3")
 mesh = SubResource("BoxMesh_back_floor")
 
@@ -521,19 +522,13 @@ mesh = SubResource("BoxMesh_rnkwl")
 shape = SubResource("BoxShape3D_vke2r")
 
 [node name="Torch" parent="Room" unique_id=1866032072 instance=ExtResource("7_5vw27")]
-transform = Transform3D(-1, -3.264716e-08, -8.1098115e-08, 0, 0.9276543, -0.37344, 8.742278e-08, -0.37344, -0.9276543, 1.2270799, 2.0681508, 9.622001)
+transform = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, 3.9838054, 0.25057203, -8.046002)
 can_pick_up = true
 item = ExtResource("3_seu75")
 interaction = ExtResource("11_ycdy4")
 
 [node name="Torch2" parent="Room" unique_id=1753238294 instance=ExtResource("7_5vw27")]
 transform = Transform3D(1, 0, 0, 0, 0.9276543, -0.37344, 0, 0.37344, 0.9276543, -1.2287136, 2.0681508, 10.466284)
-can_pick_up = true
-item = ExtResource("3_seu75")
-interaction = ExtResource("11_ycdy4")
-
-[node name="Torch3" parent="Room" unique_id=986039964 instance=ExtResource("7_5vw27")]
-transform = Transform3D(-1, -3.264716e-08, -8.1098115e-08, 0, 0.9276543, -0.37344, 8.742278e-08, -0.37344, -0.9276543, -1.2287136, 2.0681508, 9.622001)
 can_pick_up = true
 item = ExtResource("3_seu75")
 interaction = ExtResource("11_ycdy4")
@@ -565,6 +560,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, -0.25, 3)
 script = ExtResource("1_come4")
 
 [node name="Mesh" type="MeshInstance3D" parent="Room/EastStrip" unique_id=1078936013]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0060276985, -2.3841858e-07, -0.0049881935)
 material_override = ExtResource("1_1bvp3")
 mesh = SubResource("BoxMesh_uypp3")
 
@@ -1043,6 +1039,8 @@ ambient_lux = 0.1
 ambient_color = Color(1, 0.85, 0.65, 1)
 visual_fill_scale = 0.5
 ambient_db = 30.0
+wind_speed_multiplier = 0.0
+ambient_priority = 1
 volume_size = Vector3(16, 4, 12)
 
 [node name="Collision" type="CollisionShape3D" parent="Environment/IndoorAmbient" unique_id=469764830]
@@ -1138,6 +1136,7 @@ script = ExtResource("1_come4")
 material = ExtResource("42_0n3wm")
 
 [node name="Mesh" type="MeshInstance3D" parent="PoolWallWest" unique_id=1561037299]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25152588, 0)
 material_override = SubResource("StandardMaterial3D_rm4vd")
 mesh = SubResource("BoxMesh_ntx8l")
 
@@ -1150,6 +1149,7 @@ script = ExtResource("1_come4")
 material = ExtResource("42_0n3wm")
 
 [node name="Mesh" type="MeshInstance3D" parent="PoolWallEast" unique_id=2080957603]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25006104, 0)
 material_override = SubResource("StandardMaterial3D_rm4vd")
 mesh = SubResource("BoxMesh_rqtf5")
 
@@ -1162,6 +1162,7 @@ script = ExtResource("1_come4")
 material = ExtResource("42_0n3wm")
 
 [node name="Mesh" type="MeshInstance3D" parent="PoolBackWall" unique_id=148449460]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25027466, 0)
 material_override = SubResource("StandardMaterial3D_rm4vd")
 mesh = SubResource("BoxMesh_b17eg")
 
@@ -1192,7 +1193,7 @@ mesh = SubResource("BoxMesh_4w656")
 [node name="SmokeSource" type="Node3D" parent="." unique_id=1582205239]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.6, -1.2)
 script = ExtResource("46_qnost")
-emission_rate = 5.0
+emission_rate = 14.0
 radius = 0.7
 lifetime_seconds = null
 taper_seconds = null

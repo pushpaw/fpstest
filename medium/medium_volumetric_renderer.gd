@@ -238,7 +238,7 @@ void fragment() {
 		float alpha = 1.0 - exp(-sigma * step_len);
 		if (alpha > 0.001) {
 			vec3 alb = (sigmas.r * smoke_color.rgb + sigmas.g * fog_color.rgb + sigmas.b * dense_color.rgb + carbon_sigma * carbon_color.rgb + generic_sigma * generic_color.rgb) / max(sigma, 0.0001);
-			vec3 emission = alb * (sun_color * phase * 1.1 + vec3(0.25, 0.27, 0.3));
+			vec3 emission = alb * (sun_color * phase * 0.9 + vec3(0.1, 0.11, 0.13));
 			float heat_norm = clamp(-log(1.0 - clamp(sample_tex.a, 0.0, 0.996)) / 2.2, 0.0, 1.0);
 			emission += vec3(1.0, 0.4, 0.08) * heat_norm * 4.0;
 			accum += transmittance * alpha * emission;
