@@ -216,4 +216,8 @@ func _can_see(target: Node3D) -> bool:
 	# Local illumination scales our effective distance/acuity range. Pitch black
 	# yields a factor of 0, so even a point-blank target is invisible.
 	var light_factor := Illumination.get_visibility_factor(target)
-	return distance <= effective_range * light_factor
+	var smoke_factor := 1.0
+	var medium := get_node_or_null("/root/MediumField")
+	if medium != null and medium.has_method("integrate_optical_depth"):
+		smoke_factor = exp(-float(medium.call("integrate_optical_depth", eye, target.global_position)))
+	return distance <= effective_range * light_factor * smoke_factor

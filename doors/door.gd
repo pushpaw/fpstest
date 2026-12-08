@@ -20,10 +20,17 @@ const LOCKED_BARK := preload("res://bark/locked_bark.tres")
 @export var display_name_key: StringName = &"interaction.door.name"
 ## Optional override for the "*Locked*" bark line.
 @export var locked_bark: BarkLine
+## When set, toggling the door teleports through it instead of opening:
+## fade to black, switch to teleport_scene_path, and spawn at the
+## TeleportArrival matching teleport_arrival_id in the new scene.
+@export var teleport_scene_path: String = ""
+@export var teleport_arrival_id: StringName = &""
 
 @onready var panel: AnimatableBody3D = get_node_or_null(panel_path) as AnimatableBody3D
 @onready var hinge: Node3D = get_node_or_null(hinge_path) as Node3D
 @onready var slide_target: Node3D = get_node_or_null(slide_target_path) as Node3D
+@onready var _knob_front: Node3D = get_node_or_null(^"Panel/DoorknobFront") as Node3D
+@onready var _knob_back: Node3D = get_node_or_null(^"Panel/DoorknobBack") as Node3D
 
 var is_locked: bool = false
 var _picking: bool = false
@@ -34,6 +41,7 @@ var _closed_transform: Transform3D
 var _open_transform: Transform3D
 var _hinge_pivot: Vector3
 var _pick_timer: Timer
+var _teleporting: bool = false
 
 func _ready() -> void:
 	add_to_group("doors")
@@ -59,6 +67,8 @@ func toggle_open() -> bool:
 		return false
 	if _picking:
 		return false
+	if not teleport_scene_path.is_empty():
+		return _enter_teleport()
 	_open_target = _target_progress() < 0.5
 	_moving = true
 	return true
@@ -166,6 +176,11 @@ func _apply_panel_transform() -> void:
 			* Transform3D(Basis.IDENTITY, -_hinge_pivot)
 		)
 		panel.global_transform = about_hinge * _closed_transform
+	var knob_angle := -1.2 * eased
+	if _knob_front != null:
+		_knob_front.rotation.z = knob_angle
+	if _knob_back != null:
+		_knob_back.rotation.z = knob_angle
 
 func apply_saved_state(saved_locked: bool, saved_progress: float, saved_open_target: bool) -> void:
 	is_locked = saved_locked
@@ -201,7 +216,7 @@ func _setup_interactions() -> void:
 	component.name = "Interaction"
 	add_child(component)
 	component.interactions = [
-		_make_action(DoorInteraction.Action.TOGGLE, "Open/Close", &"interaction.door.toggle"),
+		_make_action(DoorInteraction.Action.TOGGLE, "Enter" if not teleport_scene_path.is_empty() else "Open/Close", &"interaction.door.toggle"),
 		_make_action(DoorInteraction.Action.LOCK, "Lock", &"interaction.door.lock"),
 		_make_action(DoorInteraction.Action.UNLOCK, "Unlock", &"interaction.door.unlock"),
 		_make_action(DoorInteraction.Action.PICK_LOCK, "Pick Lock", &"interaction.door.pick_lock"),
@@ -223,3 +238,34 @@ func _finish_pick_lock() -> void:
 	if _pick_timer != null:
 		_pick_timer.queue_free()
 		_pick_timer = null
+
+func _set_teleport_open(value: float) -> void:
+	_progress = value
+	_apply_panel_transform()
+
+func _enter_teleport() -> bool:
+	if _teleporting:
+		return true
+	_teleporting = true
+	_perform_teleport()
+	return true
+
+func _perform_teleport() -> void:
+	var save_manager := get_node_or_null("/root/SaveManager")
+	var scene := get_tree().current_scene
+	if save_manager != null and scene != null and not scene.scene_file_path.is_empty():
+		var data: Variant = save_manager.call("_collect_save_data", "")
+		if data is Dictionary and not (data as Dictionary).is_empty():
+			SceneFader.set_scene_snapshot(scene.scene_file_path, data)
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and save_manager != null:
+		var record: Variant = save_manager.call("_collect_player", get_tree().current_scene, player, {}, {})
+		if record is Dictionary and not (record as Dictionary).is_empty():
+			SceneFader.set_pending_player_record(record)
+	SceneFader.set_pending_spawn(teleport_arrival_id)
+	var door_tween := create_tween()
+	door_tween.tween_method(_set_teleport_open, _progress, maxf(_progress, 0.1), SceneFader.FADE_OUT_SECONDS)
+	var fader := get_tree().get_first_node_in_group("scene_fader") as SceneFader
+	if fader != null:
+		await fader.fade_out()
+	get_tree().change_scene_to_file(teleport_scene_path)

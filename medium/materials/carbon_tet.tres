@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="GasMaterial" format=3]
+
+[ext_resource type="Script" path="res://medium/gas_material.gd" id="1_gas"]
+
+[resource]
+script = ExtResource("1_gas")
+id = &"carbon_tet"
+color = Color(0.75, 0.8, 0.85, 1)
+extinction = 2.2
+buoyancy = -1.2
+half_life_seconds = 5.0
+diffusion_scale = 1.2

@@ -1,0 +1,573 @@
+[gd_scene format=3 uid="uid://c1nd00r7test1"]
+
+[ext_resource type="Material" uid="uid://bkdg3ulr037cq" path="res://textures/grid_10cm_material.tres" id="1_1bvp3"]
+[ext_resource type="Script" uid="uid://bcj7dson3kk4b" path="res://world/world_material_body.gd" id="1_come4"]
+[ext_resource type="Script" uid="uid://cvgjmaiflba8m" path="res://player.gd" id="1_ig7tw"]
+[ext_resource type="Script" uid="uid://u8igdf3uxm7m" path="res://debug_overlay.gd" id="2_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://broavmjecpipt" path="res://equipment/equipped_item.tscn" id="3_5vw27"]
+[ext_resource type="Script" uid="uid://do317p4a4etar" path="res://interaction/player_interactor.gd" id="3_272bh"]
+[ext_resource type="Script" uid="uid://b5uh8x5b4oryq" path="res://pause_menu.gd" id="3_h2yge"]
+[ext_resource type="Resource" uid="uid://bmdfw48i54uk3" path="res://items/instances/torch.tres" id="3_seu75"]
+[ext_resource type="PackedScene" uid="uid://csikbth7m21p2" path="res://inventory/inventory_component.tscn" id="5_efxa6"]
+[ext_resource type="Script" uid="uid://cjgcg3r0wlc4e" path="res://equipment/equipment_component.gd" id="6_yaehf"]
+[ext_resource type="PackedScene" uid="uid://des16gci44c7y" path="res://items/world_item.tscn" id="7_5vw27"]
+[ext_resource type="Script" uid="uid://b4wd1i0jh6dub" path="res://sound/hearing_component.gd" id="7_ryguw"]
+[ext_resource type="Script" uid="uid://kslt0b36x6wj" path="res://sound/footstep_component.gd" id="8_1u8w0"]
+[ext_resource type="Resource" uid="uid://d3pcy1lsolj55" path="res://sound/footsteps/humanoid_boots.tres" id="9_0odxb"]
+[ext_resource type="Script" uid="uid://bnyuipqfxvfwv" path="res://debug_interact_cone.gd" id="9_074og"]
+[ext_resource type="Resource" uid="uid://dggj874my5c44" path="res://inventory/player_inventory.tres" id="9_b1qrp"]
+[ext_resource type="Script" uid="uid://cc4n6n8twolxm" path="res://items/weapons/weapon_component.gd" id="10_lswn8"]
+[ext_resource type="Resource" uid="uid://b2hlfa730540y" path="res://interaction/pick_up_interaction.tres" id="11_ycdy4"]
+[ext_resource type="Script" uid="uid://c4fbxw2jasye1" path="res://items/throw/throw_component.gd" id="15_come4"]
+[ext_resource type="Script" uid="uid://dwmggv6uyjlps" path="res://inventory/inventory_ui.gd" id="16_2cqfq"]
+[ext_resource type="Resource" uid="uid://bcbeq35bmmlo3" path="res://items/throw/default_trajectory.tres" id="16_h8e4i"]
+[ext_resource type="Resource" uid="uid://byj7y3yfnm3gq" path="res://items/throw/impact_flash.tres" id="17_4lmeg"]
+[ext_resource type="Script" uid="uid://bandqkshx0hl3" path="res://time_of_day.gd" id="20_82xsv"]
+[ext_resource type="PackedScene" uid="uid://f3m6l3lbt8hj" path="res://entities/rat.tscn" id="25_0odxb"]
+[ext_resource type="PackedScene" uid="uid://b7p0rtd00rw40" path="res://doors/teleport_doorway_back.tscn" id="29_qsp4k"]
+[ext_resource type="Script" uid="uid://0in34wv7phdv" path="res://world/scene_fader.gd" id="51_blkrb"]
+[ext_resource type="Script" uid="uid://2jvn1kr4n2oj" path="res://world/teleport_arrival.gd" id="52_abqjc"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_0rl1p"]
+
+[sub_resource type="Sky" id="Sky_h2yge"]
+sky_material = SubResource("ProceduralSkyMaterial_0rl1p")
+
+[sub_resource type="Environment" id="Environment_1bvp3"]
+background_mode = 2
+sky = SubResource("Sky_h2yge")
+ambient_light_source = 3
+ambient_light_energy = 0.0
+reflected_light_source = 2
+tonemap_mode = 2
+tonemap_agx_white = 2.0
+tonemap_agx_contrast = 1.78
+ssr_enabled = true
+ssao_enabled = true
+ssao_radius = 3.0
+ssil_enabled = true
+sdfgi_enabled = true
+sdfgi_use_occlusion = true
+sdfgi_bounce_feedback = 0.6
+sdfgi_cascades = 6
+sdfgi_min_cell_size = 0.23
+sdfgi_y_scale = 0
+glow_enabled = true
+glow_intensity = 0.5
+glow_strength = 1.1
+glow_bloom = 0.05
+glow_blend_mode = 0
+fog_mode = 1
+fog_sun_scatter = 0.15
+fog_density = 0.0
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_ig7tw"]
+height = 1.6
+radius = 0.3
+
+[sub_resource type="BoxMesh" id="BoxMesh_back_floor"]
+size = Vector3(16, 0.5, 12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_back_floor"]
+size = Vector3(16, 0.5, 12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_back_side"]
+size = Vector3(0.5, 4, 12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_back_side"]
+size = Vector3(0.5, 4, 12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_back_far"]
+size = Vector3(16, 4, 0.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_back_far"]
+size = Vector3(16, 4, 0.5)
+
+[sub_resource type="BoxMesh" id="BoxMesh_47gao"]
+size = Vector3(11.45, 5, 0.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3hyoc"]
+size = Vector3(11.45, 5, 0.5)
+
+[sub_resource type="BoxMesh" id="BoxMesh_5cqj1"]
+size = Vector3(11.45, 5, 0.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wrbri"]
+size = Vector3(11.45, 5, 0.5)
+
+[sub_resource type="BoxMesh" id="BoxMesh_r412e"]
+size = Vector3(1.1, 2.9, 0.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ub6i5"]
+size = Vector3(1.1, 2.9, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7xecx"]
+albedo_color = Color(0.02, 0.02, 0.025, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_3hyoc"]
+size = Vector3(1.1, 2.1, 0.37)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_5cqj1"]
+size = Vector3(1.1, 2.1, 0.37)
+
+[node name="IndoorTest" type="Node3D" unique_id=1380124966]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=674845154]
+environment = SubResource("Environment_1bvp3")
+
+[node name="WorldItems" type="Node3D" parent="." unique_id=962222606]
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1557610275 groups=["illumination_lights"]]
+transform = Transform3D(0.81915206, 0.43938503, -0.36868784, 0, 0.64278764, 0.76604444, 0.57357645, -0.62750685, 0.5265408, 0, 2.7288704, 0)
+light_color = Color(1, 0.96, 0.9, 1)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Player" type="CharacterBody3D" parent="." unique_id=2113905052]
+transform = Transform3D(-1, 0, 2.5351817e-06, 0, 1, 0, -2.5351817e-06, 0, -1, 0, 1, -8.9)
+collision_mask = 5
+script = ExtResource("1_ig7tw")
+
+[node name="Collision" type="CollisionShape3D" parent="Player" unique_id=1224343963]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.7, 0)
+shape = SubResource("CylinderShape3D_ig7tw")
+
+[node name="Camera" type="Camera3D" parent="Player" unique_id=555256369]
+current = true
+
+[node name="EquippedItem" parent="Player/Camera" unique_id=266669094 instance=ExtResource("3_5vw27")]
+
+[node name="Interactor" type="Node" parent="Player" unique_id=1924536369]
+script = ExtResource("3_272bh")
+
+[node name="InventoryComponent" parent="Player" unique_id=68469250 instance=ExtResource("5_efxa6")]
+inventory = ExtResource("9_b1qrp")
+
+[node name="Equipment" type="Node" parent="Player" unique_id=131592551]
+script = ExtResource("6_yaehf")
+
+[node name="Hearing" type="Node" parent="Player" unique_id=1995529083]
+script = ExtResource("7_ryguw")
+hearing_range = 30.0
+hearing_threshold_db = 5.0
+ignore_self = false
+
+[node name="Footsteps" type="Node" parent="Player" unique_id=56929702]
+script = ExtResource("8_1u8w0")
+profile = ExtResource("9_0odxb")
+
+[node name="Weapon" type="Node" parent="Player" unique_id=573385270]
+script = ExtResource("10_lswn8")
+
+[node name="Throw" type="Node" parent="Player" unique_id=1231273518]
+script = ExtResource("15_come4")
+trajectory = ExtResource("16_h8e4i")
+impact_behavior = ExtResource("17_4lmeg")
+
+[node name="DebugOverlay" type="CanvasLayer" parent="." unique_id=931906798]
+layer = 10
+script = ExtResource("2_0xm2m")
+
+[node name="VelocityLabel" type="Label" parent="DebugOverlay" unique_id=1356174436]
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 700.0
+offset_bottom = 110.0
+text = "FPS: 0   Frame: 0.0 ms
+Player World Velocity (m/s)  X 0.00   Y 0.00   Z 0.00
+Player Velocity (m/s)  X 0.00   Y 0.00   Z 0.00"
+
+[node name="InteractCone" type="Control" parent="DebugOverlay" unique_id=520342900]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("9_074og")
+
+[node name="PauseMenu" type="CanvasLayer" parent="." unique_id=282348531]
+process_mode = 3
+layer = 100
+script = ExtResource("3_h2yge")
+
+[node name="Root" type="Control" parent="PauseMenu" unique_id=1009716782]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Dim" type="ColorRect" parent="PauseMenu/Root" unique_id=1908429628]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.2)
+
+[node name="Layout" type="VBoxContainer" parent="PauseMenu/Root" unique_id=1400008443]
+layout_mode = 0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -160.0
+offset_top = 80.0
+offset_right = 160.0
+offset_bottom = 400.0
+
+[node name="PausedLabel" type="Label" parent="PauseMenu/Root/Layout" unique_id=386078238]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+text = "Paused"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="PauseMenu/Root/Layout" unique_id=1309662597]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Resume"
+
+[node name="SaveLoadButton" type="Button" parent="PauseMenu/Root/Layout" unique_id=34066261]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Save / Load"
+
+[node name="OptionsButton" type="Button" parent="PauseMenu/Root/Layout" unique_id=746618877]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Options"
+
+[node name="QuitButton" type="Button" parent="PauseMenu/Root/Layout" unique_id=510614897]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Quit"
+
+[node name="OptionsLayout" type="VBoxContainer" parent="PauseMenu/Root" unique_id=212242099]
+visible = false
+layout_mode = 0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 80.0
+offset_right = 260.0
+offset_bottom = 520.0
+
+[node name="OptionsLabel" type="Label" parent="PauseMenu/Root/OptionsLayout" unique_id=482763405]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+text = "Options"
+horizontal_alignment = 1
+
+[node name="SettingsGrid" type="GridContainer" parent="PauseMenu/Root/OptionsLayout" unique_id=2062961991]
+layout_mode = 2
+size_flags_horizontal = 4
+columns = 2
+
+[node name="VSyncLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=141531541]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "VSync"
+
+[node name="VSyncOption" type="OptionButton" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=130562377]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+
+[node name="WindowModeLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1374383849]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "Window Mode"
+
+[node name="WindowModeOption" type="OptionButton" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1327425689]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+
+[node name="ResolutionLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1515800839]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "Resolution"
+
+[node name="ResolutionOption" type="OptionButton" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1858498809]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+
+[node name="FOVLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1815042127]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "Field of View"
+
+[node name="FOVRow" type="HBoxContainer" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1915109715]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+
+[node name="FOVSlider" type="HSlider" parent="PauseMenu/Root/OptionsLayout/SettingsGrid/FOVRow" unique_id=484600843]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 60.0
+max_value = 120.0
+value = 75.0
+
+[node name="FOVValueLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid/FOVRow" unique_id=924652651]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+text = "75°"
+horizontal_alignment = 1
+
+[node name="LanguageLabel" type="Label" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1574066238]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "Language"
+
+[node name="LanguageOption" type="OptionButton" parent="PauseMenu/Root/OptionsLayout/SettingsGrid" unique_id=1248477356]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+
+[node name="OptionsButtons" type="HBoxContainer" parent="PauseMenu/Root/OptionsLayout" unique_id=129753785]
+layout_mode = 2
+alignment = 1
+
+[node name="BackButton" type="Button" parent="PauseMenu/Root/OptionsLayout/OptionsButtons" unique_id=1338413973]
+custom_minimum_size = Vector2(160, 40)
+layout_mode = 2
+text = "Back"
+
+[node name="ApplyButton" type="Button" parent="PauseMenu/Root/OptionsLayout/OptionsButtons" unique_id=485105534]
+custom_minimum_size = Vector2(160, 40)
+layout_mode = 2
+text = "Apply"
+
+[node name="InventoryUI" type="CanvasLayer" parent="." unique_id=611621386]
+process_mode = 3
+layer = 90
+script = ExtResource("16_2cqfq")
+
+[node name="Root" type="Control" parent="InventoryUI" unique_id=22765197]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Dim" type="ColorRect" parent="InventoryUI/Root" unique_id=240588534]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.45)
+
+[node name="Center" type="CenterContainer" parent="InventoryUI/Root" unique_id=1683289782]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="InventoryUI/Root/Center" unique_id=826034138]
+custom_minimum_size = Vector2(720, 420)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="InventoryUI/Root/Center/Panel" unique_id=2114542661]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="InventoryUI/Root/Center/Panel/Margin" unique_id=1009449676]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="InventoryUI/Root/Center/Panel/Margin/VBox" unique_id=855490569]
+layout_mode = 2
+text = "Inventory"
+horizontal_alignment = 1
+
+[node name="Items" type="VBoxContainer" parent="InventoryUI/Root/Center/Panel/Margin/VBox" unique_id=1419136425]
+layout_mode = 2
+
+[node name="Equipment" type="VBoxContainer" parent="InventoryUI/Root/Center/Panel/Margin/VBox" unique_id=1507657023]
+layout_mode = 2
+
+[node name="EquipmentLabel" type="Label" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment" unique_id=1612773553]
+layout_mode = 2
+text = "Equipment"
+
+[node name="PrimaryRow" type="HBoxContainer" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment" unique_id=223155171]
+layout_mode = 2
+
+[node name="PrimaryLabel" type="Label" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment/PrimaryRow" unique_id=1655802577]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Primary: Empty"
+
+[node name="UnequipPrimaryButton" type="Button" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment/PrimaryRow" unique_id=772615434]
+visible = false
+layout_mode = 2
+text = "Unequip"
+
+[node name="SecondaryRow" type="HBoxContainer" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment" unique_id=1224816318]
+layout_mode = 2
+
+[node name="SecondaryLabel" type="Label" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment/SecondaryRow" unique_id=932767298]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Secondary: Empty"
+
+[node name="UnequipSecondaryButton" type="Button" parent="InventoryUI/Root/Center/Panel/Margin/VBox/Equipment/SecondaryRow" unique_id=1249324739]
+visible = false
+layout_mode = 2
+text = "Unequip"
+
+[node name="TimeOfDay" type="Node" parent="." unique_id=198975240]
+script = ExtResource("20_82xsv")
+
+[node name="Entities" type="Node3D" parent="." unique_id=1032355910]
+
+[node name="Rat" parent="Entities" unique_id=1677492684 instance=ExtResource("25_0odxb")]
+transform = Transform3D(0.7648422, 0, 0.64421767, 0, 1, 0, -0.64421767, 0, 0.7648422, 3, 0.05, 2)
+
+[node name="Rat2" parent="Entities" unique_id=1912737891 instance=ExtResource("25_0odxb")]
+transform = Transform3D(-0.7373938, 0, 0.67546314, 0, 1, 0, -0.67546314, 0, -0.7373938, -4, 0.05, 5)
+
+[node name="Rat3" parent="Entities" unique_id=1791325578 instance=ExtResource("25_0odxb")]
+transform = Transform3D(0.3623577, 0, 0.9320391, 0, 1, 0, -0.9320391, 0, 0.3623577, 6, 0.05, -3)
+
+[node name="Rat4" parent="Entities" unique_id=1505523827 instance=ExtResource("25_0odxb")]
+transform = Transform3D(0.2836622, 0, -0.9589243, 0, 1, 0, 0.9589243, 0, 0.2836622, -7, 0.05, -6)
+
+[node name="Rat5" parent="Entities" unique_id=893265092 instance=ExtResource("25_0odxb")]
+transform = Transform3D(-0.89675844, 0, -0.44252035, 0, 1, 0, 0.44252035, 0, -0.89675844, 0.5, 0.05, 7)
+
+[node name="SceneFader" type="CanvasLayer" parent="." unique_id=2015167459]
+process_mode = 3
+layer = 200
+script = ExtResource("51_blkrb")
+
+[node name="IndoorArrival" type="Marker3D" parent="." unique_id=920738593]
+transform = Transform3D(-1, 0, 2.5351817e-06, 0, 1, 0, -2.5351817e-06, 0, -1, 0, 1, -8.9)
+script = ExtResource("52_abqjc")
+
+[node name="IndoorRoom" type="Node3D" parent="." unique_id=1740754273]
+
+[node name="Floor" type="StaticBody3D" parent="IndoorRoom" unique_id=2103471541]
+transform = Transform3D(1.5, 0, 0, 0, 1, 0, 0, 0, 1.667, 0, -0.25, 0)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="IndoorRoom/Floor" unique_id=31177476]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_back_floor")
+
+[node name="Collision" type="CollisionShape3D" parent="IndoorRoom/Floor" unique_id=1092927456]
+shape = SubResource("BoxShape3D_back_floor")
+
+[node name="Ceiling" type="StaticBody3D" parent="IndoorRoom" unique_id=1282172722]
+transform = Transform3D(1.5, 0, 0, 0, 1, 0, 0, 0, 1.667, 0, 5.25, 0)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="IndoorRoom/Ceiling" unique_id=1471419124]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_back_floor")
+
+[node name="Collision" type="CollisionShape3D" parent="IndoorRoom/Ceiling" unique_id=746227818]
+shape = SubResource("BoxShape3D_back_floor")
+
+[node name="WallWest" type="StaticBody3D" parent="IndoorRoom" unique_id=37224422]
+transform = Transform3D(1, 0, 0, 0, 1.25, 0, 0, 0, 1.667, -12, 2.5, 0)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="IndoorRoom/WallWest" unique_id=656062523]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_back_side")
+
+[node name="Collision" type="CollisionShape3D" parent="IndoorRoom/WallWest" unique_id=336046622]
+shape = SubResource("BoxShape3D_back_side")
+
+[node name="WallEast" type="StaticBody3D" parent="IndoorRoom" unique_id=1382541706]
+transform = Transform3D(1, 0, 0, 0, 1.25, 0, 0, 0, 1.667, 12, 2.5, 0)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="IndoorRoom/WallEast" unique_id=1238431932]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_back_side")
+
+[node name="Collision" type="CollisionShape3D" parent="IndoorRoom/WallEast" unique_id=1937155250]
+shape = SubResource("BoxShape3D_back_side")
+
+[node name="WallFar" type="StaticBody3D" parent="IndoorRoom" unique_id=1527734778]
+transform = Transform3D(1.5, 0, 0, 0, 1.25, 0, 0, 0, 1, 0, 2.5, 10)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="IndoorRoom/WallFar" unique_id=1607651892]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_back_far")
+
+[node name="Collision" type="CollisionShape3D" parent="IndoorRoom/WallFar" unique_id=12910465]
+shape = SubResource("BoxShape3D_back_far")
+
+[node name="WallNearLeft" type="StaticBody3D" parent="IndoorRoom" unique_id=1984721489]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.275, 2.5, -10)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="IndoorRoom/WallNearLeft" unique_id=70414552]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_47gao")
+
+[node name="Collision" type="CollisionShape3D" parent="IndoorRoom/WallNearLeft" unique_id=1997259962]
+shape = SubResource("BoxShape3D_3hyoc")
+
+[node name="WallNearRight" type="StaticBody3D" parent="IndoorRoom" unique_id=1903992083]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.275, 2.5, -10)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="IndoorRoom/WallNearRight" unique_id=211296585]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_5cqj1")
+
+[node name="Collision" type="CollisionShape3D" parent="IndoorRoom/WallNearRight" unique_id=35616185]
+shape = SubResource("BoxShape3D_wrbri")
+
+[node name="WallNearLintel" type="StaticBody3D" parent="IndoorRoom" unique_id=555674759]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.55, -10)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="IndoorRoom/WallNearLintel" unique_id=1716341871]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_r412e")
+
+[node name="Collision" type="CollisionShape3D" parent="IndoorRoom/WallNearLintel" unique_id=1442227436]
+shape = SubResource("BoxShape3D_ub6i5")
+
+[node name="DoorRecess" type="StaticBody3D" parent="IndoorRoom" unique_id=1187644350]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.05, -10.065)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="IndoorRoom/DoorRecess" unique_id=374174172]
+material_override = SubResource("StandardMaterial3D_7xecx")
+mesh = SubResource("BoxMesh_3hyoc")
+
+[node name="Collision" type="CollisionShape3D" parent="IndoorRoom/DoorRecess" unique_id=538430633]
+shape = SubResource("BoxShape3D_5cqj1")
+
+[node name="Torch1" parent="." unique_id=1342490670 instance=ExtResource("7_5vw27")]
+transform = Transform3D(-3.6199901e-06, 0.37092048, 0.9286646, 0, 0.9286646, -0.37092048, -1, -1.3427285e-06, -3.3617569e-06, -11.5, 2.1, -5)
+can_pick_up = true
+item = ExtResource("3_seu75")
+interaction = ExtResource("11_ycdy4")
+
+[node name="Torch2" parent="." unique_id=226374393 instance=ExtResource("7_5vw27")]
+transform = Transform3D(-3.6199901e-06, -0.37092048, -0.9286646, 0, 0.9286646, -0.37092048, 1, -1.3427285e-06, -3.3617569e-06, 11.5, 2.1, 5)
+can_pick_up = true
+item = ExtResource("3_seu75")
+interaction = ExtResource("11_ycdy4")
+
+[node name="Torch3" parent="." unique_id=552906550 instance=ExtResource("7_5vw27")]
+transform = Transform3D(-1, 9.403508e-07, 2.3543334e-06, 0, 0.9286646, -0.37092048, -2.5351817e-06, -0.37092048, -0.9286646, -6, 2.1, 9.5)
+can_pick_up = true
+item = ExtResource("3_seu75")
+interaction = ExtResource("11_ycdy4")
+
+[node name="Torch4" parent="." unique_id=1163268400 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 0.9286646, -0.37092048, 0, 0.37092048, 0.9286646, 6, 2.1, -9.5)
+can_pick_up = true
+item = ExtResource("3_seu75")
+interaction = ExtResource("11_ycdy4")
+
+[node name="ReturnDoorway" parent="." unique_id=183037567 instance=ExtResource("29_qsp4k")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -9.85)

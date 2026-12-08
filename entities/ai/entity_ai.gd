@@ -16,6 +16,8 @@ var _behaviors: Array[AIBehavior] = []
 var _behavior_states: Dictionary = {}
 var _current: AIBehavior
 var _decision_timer: float = 0.0
+var _smell_timer: float = 0.0
+var _smell_cooldown: float = 0.0
 var _desired_target: Vector3
 var _desired_speed_scale: float = 1.0
 var _moving: bool = false
@@ -95,6 +97,11 @@ func _physics_process(delta: float) -> void:
 	_novelty.update(now(), delta)
 	_poll_hostile_kill()
 	_check_alert_timeout()
+	_smell_timer -= delta
+	_smell_cooldown -= delta
+	if _smell_timer <= 0.0:
+		_smell_timer = 0.5
+		_poll_smell()
 	_decision_timer -= delta
 	if _decision_timer <= 0.0:
 		_decision_timer = maxf(_profile.decision_interval, 0.05)
@@ -758,6 +765,38 @@ func get_event_novelty(event: Dictionary) -> float:
 
 func get_novelty_snapshot() -> Array[Dictionary]:
 	return _novelty.get_snapshot(now()) if _novelty != null else []
+
+func _poll_smell() -> void:
+	if _smell_cooldown > 0.0 or _body == null or not is_instance_valid(_body):
+		return
+	var medium := get_node_or_null("/root/MediumField")
+	if medium == null or not medium.has_method("sample_gas"):
+		return
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null or not player.has_method("is_alive") or not bool(player.call("is_alive")):
+		return
+	var nose := _body.global_position + Vector3(0.0, -0.4, 0.0)
+	var forward := -_body.global_transform.basis.z
+	forward.y = 0.0
+	forward = forward.normalized() if forward.length_squared() > 0.0001 else Vector3.FORWARD
+	var right := forward.cross(Vector3.UP)
+	var best_pos := nose
+	var best_conc := 0.0
+	for offset in [Vector3.ZERO, forward * 0.8, -forward * 0.8, right * 0.8, -right * 0.8]:
+		var sample_pos: Vector3 = nose + offset
+		var conc := float(medium.call("sample_gas", sample_pos, &"scent_player"))
+		if conc > best_conc:
+			best_conc = conc
+			best_pos = sample_pos
+	if best_conc < 0.35:
+		return
+	_smell_cooldown = 2.0
+	var distance := _body.global_position.distance_to(player.global_position)
+	if _novelty != null:
+		_novelty.observe_sound_source(player.get_instance_id(), "scent_player", [&"player", &"scent_player"], best_pos, distance, now(), "player")
+	if _memory != null:
+		_memory.remember({"type": "sound", "source_id": player.get_instance_id(), "sound_id": "scent_player", "position": best_pos, "strength": best_conc, "time": now()}, now())
+	move_to(player.global_position)
 
 func _on_target_seen(target: Node3D, distance: float) -> void:
 	if _novelty == null or target == null or not is_instance_valid(target):

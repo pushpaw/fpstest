@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://ouo643jlmqqk"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
+albedo_color = Color(0.8, 0.12, 0.1, 1)
+metallic = 0.4
+roughness = 0.35
+
+[sub_resource type="SphereMesh" id="SphereMesh_body"]
+radius = 0.1
+height = 0.2
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_hitbox"]
+radius = 0.1
+
+[node name="FireExtinguisherWorld" type="Node3D" unique_id=1483968579]
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=1875140357]
+material_override = SubResource("StandardMaterial3D_body")
+mesh = SubResource("SphereMesh_body")
+
+[node name="Hitbox" type="CollisionShape3D" parent="." unique_id=1795630136]
+shape = SubResource("SphereShape3D_hitbox")

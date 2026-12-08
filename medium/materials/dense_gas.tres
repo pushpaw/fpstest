@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="GasMaterial" format=3]
+
+[ext_resource type="Script" path="res://medium/gas_material.gd" id="1_gas"]
+
+[resource]
+script = ExtResource("1_gas")
+id = &"dense_gas"
+color = Color(0.8, 0.75, 0.3, 1)
+extinction = 0.8
+buoyancy = -1.5
+half_life_seconds = 5.0
+diffusion_scale = 0.8

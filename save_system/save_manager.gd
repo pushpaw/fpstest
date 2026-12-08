@@ -164,6 +164,8 @@ func load_game(path: String) -> bool:
 		return false
 	_loading = true
 	_pending_load_data = _from_json_safe(raw)
+	SceneFader.clear_pending_spawn()
+	SceneFader.clear_scene_snapshots()
 	var was_paused := get_tree().paused
 	var bark_manager := get_node_or_null("/root/BarkManager")
 	if bark_manager != null and bark_manager.has_method("set_suppressed"):
@@ -255,7 +257,16 @@ func _collect_save_data(short_name: String) -> Dictionary:
 		"entities": entity_result.get("records", []),
 		"world_items": world_result.get("records", []),
 		"doors": _collect_doors(scene),
+		"medium": _get_medium_save_data(),
 	}
+
+func _get_medium_save_data() -> Dictionary:
+	var medium := get_node_or_null("/root/MediumField")
+	if medium != null and medium.has_method("get_save_data"):
+		var result: Variant = medium.call("get_save_data")
+		if result is Dictionary:
+			return result
+	return {}
 
 func _sync_weapon_states(scene: Node) -> void:
 	if scene == null:
@@ -526,6 +537,11 @@ func _apply_save_data(data: Dictionary) -> void:
 	if vars is Dictionary:
 		_apply_world_variables(scene, vars)
 	_apply_doors(scene, data.get("doors", []))
+	var medium_data: Variant = data.get("medium", {})
+	if medium_data is Dictionary:
+		var medium := get_node_or_null("/root/MediumField")
+		if medium != null and medium.has_method("apply_save_data"):
+			medium.call("apply_save_data", medium_data)
 	var world_map := _apply_world_items(scene, data.get("world_items", []))
 	var entity_map := _apply_entities(scene, data.get("entities", []))
 	_apply_player(scene, data.get("player", {}), world_map, entity_map)

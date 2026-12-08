@@ -155,6 +155,8 @@ func _get_impact(space: PhysicsDirectSpaceState3D, motion: Vector3) -> Dictionar
 
 
 func _try_bounce(normal: Vector3, collider: Node = null) -> bool:
+	if _behavior != null and _behavior.break_on_impact:
+		return false
 	if _bounce_count >= max_bounces:
 		return false
 	var n := normal.normalized() if normal.length_squared() > 0.0001 else Vector3.UP

@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="GasMaterial" format=3]
+
+[ext_resource type="Script" path="res://medium/gas_material.gd" id="1_gas"]
+
+[resource]
+script = ExtResource("1_gas")
+id = &"smoke"
+color = Color(0.65, 0.65, 0.65, 1)
+extinction = 0.9
+buoyancy = 1.6
+half_life_seconds = 30.0
+diffusion_scale = 0.55

@@ -66,11 +66,11 @@ func _on_language_changed(_locale: String) -> void:
 	# Re-render any bubbles that are already on screen.
 	for key in _bubbles:
 		var entry: Dictionary = _bubbles[key]
-		var bubble := entry["node"] as BarkBubble
+		var bubble_variant: Variant = entry.get("node")
 		var line := entry["line"] as BarkLine
 		var style := entry["style"] as BarkVisualDefinition
-		if is_instance_valid(bubble) and line != null and style != null:
-			bubble.setup(line.get_localized_text(), style)
+		if is_instance_valid(bubble_variant) and line != null and style != null:
+			(bubble_variant as BarkBubble).setup(line.get_localized_text(), style)
 
 func _show_bubble(source: Node3D, line: BarkLine, visual: BarkVisualDefinition) -> void:
 	var parent := source.get_parent() as Node3D
@@ -121,6 +121,9 @@ func _update_bubbles(delta: float) -> void:
 		var source := source_variant as Node3D
 		var bubble := bubble_variant as BarkBubble
 		var style := style_variant as BarkVisualDefinition
+		if not bubble.is_inside_tree() or not source.is_inside_tree():
+			expired.append(int(key))
+			continue
 		entry["remaining"] = float(entry["remaining"]) - delta
 		if float(entry["remaining"]) <= 0.0:
 			expired.append(int(key))
@@ -135,9 +138,9 @@ func _remove_bubble(source_id: int) -> void:
 	if not _bubbles.has(source_id):
 		return
 	var entry: Dictionary = _bubbles[source_id]
-	var bubble := entry.get("node") as BarkBubble
-	if is_instance_valid(bubble):
-		bubble.queue_free()
+	var bubble_variant: Variant = entry.get("node")
+	if is_instance_valid(bubble_variant):
+		(bubble_variant as BarkBubble).queue_free()
 	_bubbles.erase(source_id)
 
 func _clear_all() -> void:

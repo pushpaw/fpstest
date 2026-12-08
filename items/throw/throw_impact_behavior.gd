@@ -13,6 +13,9 @@ signal impacted(data: Dictionary)
 ## Zero damages only the object that was hit; above zero uses a sphere query.
 @export_range(0.0, 100.0, 0.05) var damage_radius: float = 0.0
 @export_flags_3d_physics var damage_collision_mask: int = 9
+## When true, the thrown object settles (and this behavior applies) on its
+## first contact instead of bouncing.
+@export var break_on_impact: bool = false
 
 
 func apply(data: Dictionary) -> void:

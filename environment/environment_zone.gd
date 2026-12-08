@@ -11,6 +11,8 @@ extends Area3D
 ## the gameplay ambient_lux without changing perception.
 @export_range(0.0, 16.0, 0.01) var visual_fill_scale: float = 1.0
 @export_range(0.0, 140.0, 0.1) var ambient_db: float = 35.0
+@export_range(0.0, 2.0, 0.05) var wind_speed_multiplier: float = 1.0
+@export_range(-180.0, 180.0, 1.0) var wind_direction_offset_degrees: float = 0.0
 @export var ambient_priority: int = 0
 ## Extents used for point/body containment and for the editor gizmo shape.
 @export var volume_size: Vector3 = Vector3(6, 4, 6)

@@ -1,5 +1,7 @@
 [gd_scene format=3 uid="uid://dulq371clhnjx"]
 
+[ext_resource type="Script" uid="uid://dnpcmwqqnqb0l" path="res://medium/medium_emitter.gd" id="1_uh7h3"]
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4uf1x"]
 albedo_color = Color(0.36, 0.22, 0.1, 1)
 roughness = 0.7
@@ -28,6 +30,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
 material_override = SubResource("StandardMaterial3D_gtbt4")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_lhoew")
+
+[node name="SmokeEmitter" type="Node3D" parent="Tip" unique_id=498969461]
+script = ExtResource("1_uh7h3")
+emission_rate = 12.0
+radius = 0.25
+heat_rate = 4.0
 
 [node name="Light" type="OmniLight3D" parent="." unique_id=1076497532 groups=["illumination_lights"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)

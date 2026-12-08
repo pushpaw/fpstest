@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BreakingGasBehavior" format=3 uid="uid://dg1fc4u4ucqw7"]
+
+[ext_resource type="Script" uid="uid://b1ihpif6m71tu" path="res://items/throw/breaking_gas_behavior.gd" id="1_brk"]
+
+[resource]
+script = ExtResource("1_brk")
+emission_rate = 60.0
+radius = 0.8
+break_on_impact = true

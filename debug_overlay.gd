@@ -14,6 +14,7 @@ const SOUND_REFERENCE_DB := 100.0
 
 var _light_fill: ColorRect
 var _sound_fill: ColorRect
+var _version_label: Label
 var _light_value: float = 0.0
 var _sound_value: float = 0.0
 
@@ -24,7 +25,23 @@ func _ready() -> void:
 	label.add_theme_color_override("font_color", Color.WHITE)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 4)
+	label.offset_left = 28.0
 	_build_meters()
+	_version_label = Label.new()
+	_version_label.name = "VersionLabel"
+	_version_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_version_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_version_label.offset_left = -160.0
+	_version_label.offset_right = -16.0
+	_version_label.offset_top = 8.0
+	_version_label.offset_bottom = 40.0
+	_version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_version_label.add_theme_font_size_override("font_size", 18)
+	_version_label.add_theme_color_override("font_color", Color.WHITE)
+	_version_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_version_label.add_theme_constant_override("outline_size", 4)
+	_version_label.text = "v" + str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
+	add_child(_version_label)
 	SoundManager.sound_emitted.connect(_on_sound_emitted)
 	Localization.language_changed.connect(_on_language_changed)
 
@@ -41,13 +58,21 @@ func _refresh_label() -> void:
 	var fps := Engine.get_frames_per_second()
 	var frame_ms := 1000.0 / maxf(float(fps), 1.0)
 	var world_velocity := player.velocity
-	# Local velocity is handy when you want to know whether W actually means
-	# "forward" in the player's current facing.
-	var local_velocity := player.global_transform.basis.inverse() * world_velocity
 	var fps_line := Localization.t("ui.debug.fps", "FPS: %d   Frame: %.1f ms") % [fps, frame_ms]
 	var world_line := Localization.t("ui.debug.world_velocity", "Player World Velocity (m/s)  X %.2f   Y %.2f   Z %.2f") % [world_velocity.x, world_velocity.y, world_velocity.z]
-	var local_line := Localization.t("ui.debug.local_velocity", "Player Velocity (m/s)  X %.2f   Y %.2f   Z %.2f") % [local_velocity.x, local_velocity.y, local_velocity.z]
-	label.text = "%s\n%s\n%s" % [fps_line, world_line, local_line]
+	var medium_line := ""
+	var sim_line := ""
+	var medium := get_node_or_null("/root/MediumField")
+	if medium != null and medium.has_method("sample_gas"):
+		var smoke := float(medium.call("sample_gas", player.global_position, &"smoke"))
+		var heat := float(medium.call("sample_heat", player.global_position))
+		medium_line = Localization.t("ui.debug.medium", "Smoke %.2f  Heat %.2f") % [smoke, heat]
+	if medium != null and medium.has_method("get_debug_stats"):
+		var stats_variant: Variant = medium.call("get_debug_stats")
+		if stats_variant is Dictionary:
+			var stats: Dictionary = stats_variant
+			sim_line = Localization.t("ui.debug.medium_stats", "Sim %.2fms avg %.2fms max %.2fms  %d chunks  %.0fk cells  voxel %.2fm  %d upd/frame  rebake %.1fms") % [float(stats.get("tick_ms", 0.0)), float(stats.get("tick_avg_ms", 0.0)), float(stats.get("tick_max_ms", 0.0)), int(stats.get("active_chunks", 0)), float(stats.get("cells_active", 0)) / 1000.0, float(stats.get("voxel_size", 0.25)), int(stats.get("chunks_updated", 0)), float(stats.get("rebake_ms", 0.0))]
+	label.text = "%s\n%s\n%s\n%s" % [fps_line, world_line, medium_line, sim_line]
 
 func toggle() -> void:
 	enabled = not enabled

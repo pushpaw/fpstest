@@ -60,6 +60,54 @@ read this when working on a specific system.
   frozen for the whole airborne period: a jump that starts crouched/walking
   keeps that speed cap until landing, and mid-air stance changes do not
   alter air control.
+- Medium field (`medium/medium_field.gd`, autoload `MediumField`): sparse
+  chunked voxel gas simulation over the whole map (0.25 m cells in 16³
+  chunks, dense-grid chunk storage for active chunks only, staggered
+  per-frame chunk updates (recently injected chunks prioritized, budget
+  scales with active count)). The solver core is native C++
+  (`medium/native/`, GDExtension `MediumSolver`, built with
+  `scons platform=linux target=editor` in that folder with godot-cpp cloned
+  outside `res://`); `MediumField` is the GDScript wrapper owning the
+  material registry, emitters, scent emission, and heat damage. Gaseous
+  materials are keyed by `StringName`
+  (`GasMaterial` resources in `medium/materials/` — smoke, fog, dense_gas —
+  plus auto-created `scent_<save_id>` smells with zero extinction); each has
+  extinction (sight), buoyancy (negative sinks), half-life, and diffusion scale.
+  A shared velocity field (buoyancy, wind relaxation, drag, no pressure
+  solve) advects concentrations with upwind + diffusion. `MediumEmitter`
+  nodes inject material/heat; entities and the player emit their scent.
+  Gameplay consumers: sight rays integrate optical depth, heat damages
+  occupants, and `EntityAI` samples `scent_player` to investigate. Static
+  geometry AABBs and water volumes rasterize as solid cells. Visuals are
+  pooled billboard puffs (`MediumPuffRenderer`) advected by the same field.
+  On top of that, `MediumVolumetricRenderer` raymarches a 48³ soft-encoded
+  texture (smoke/fog/dense_gas extinction-weighted channels + heat, rebaked
+  around the camera every 1 s / 2.5 m of movement with prev/curr temporal
+  blending in the shader so updates don't pop) in a 24 m box with sun
+  forward-scattering, noise detail, ambient term, and scene-depth clipping,
+  so gases read as true volumetric scattering/occlusion. The debug overlay
+  shows native tick timings/chunk stats under the FPS readout. Smoke is
+  tuned to rise as a thin fast column and pool at ceilings (buoyancy 1.6 +
+  solver heat buoyancy, 30 s half-life, extinction 0.9, diffusion_scale
+  0.55); chunk updates substep advection (≤50 ms steps) to cut numerical
+  diffusion, and a ceiling-jet velocity rule under solid ceilings converts
+  blocked upward flow into downhill horizontal flow along the ceiling. No
+  separate convection model is needed for ceiling haze, though room-wide
+  spread from a single torch still takes minutes (diffusion/jet limited).
+  Chunks (quantized) and the material registry serialize through save/load;
+  scene changes clear the field. Test emitters: `SmokeSource` and
+  `DenseGasSource` in `main.tscn`; torches emit smoke/heat from their `Tip`
+  via a `SmokeEmitter` child in `torch_model.tscn`.
+- Birds (`environment/bird.gd` + `environment/bird_spawner.gd`, spawner node
+  in `main.tscn`): purely ambient V-shaped silhouettes (unshaded dark boxes,
+  1.8 m wingspan, each arm bending at its midpoint via elbow pivots). Groups
+  of 1–3 spawn 150–220 m out at 60–100 m altitude every 25–55 s, cross the
+  map along a wandering seek path (limited turn rate + sinusoidal heading
+  noise, loose lateral/behind offsets), and despawn 320 m from origin. Wing
+  animation cycles per bird: glides 4–6 s (slight dihedral), then flaps
+  3–4 s at ~2.2 Hz with elbow phase lag. Birds have no perception, scent,
+  collision, interactions, or save data; they are not in the `entities`
+  group and never affect gameplay.
 - Interaction is component-based under `interaction/`: pickup, talk, doors, loot.
 - Hold-E menu code exists but is currently disabled through
   `PlayerInteractor.interaction_menu_enabled = false`.
@@ -157,6 +205,16 @@ read this when working on a specific system.
 
 - Data-driven items live under `items/`; `ItemDatabase` scans top-level
   `items/definitions/*.tres`.
+- Definitions vs instances (not duplicates): `items/definitions/<item>.tres`
+  is the `ItemDefinition` design template (id, names, tags, and which scenes
+  to spawn). `items/instances/<item>.tres` is a pre-authored `ItemInstance`
+  (definition + carried state such as quantity) used as the placed-pickup
+  template in scenes; `WorldItem._ready` deep-duplicates it per placement,
+  so the shared file is never mutated. Item scenes:
+  `<item>_model.tscn` is the canonical visual (meshes, lights, emitters),
+  instanced by `<item>_world.tscn` (adds the `Hitbox` collision shape for
+  ground/dropped items) and `<item>_viewmodel.tscn` (held transform). Edit
+  visuals in the model scene only; the shells contain no visual content.
 - Inventory/equipment/UI are under `inventory/` and `equipment/`.
 - `EquipmentComponent` tracks temporary stow requests by reason;
   `push_stow_state()` / `pop_stow_state()` restore the pre-request value when the
@@ -259,6 +317,12 @@ read this when working on a specific system.
   `world_size` 0.12, mass 0.4) with `default_trajectory.tres` and
   `impact_flash.tres`. `inventory/player_inventory.tres` grants one; it is not
   auto-equipped.
+- Fire extinguisher: throwable sphere (`items/definitions/fire_extinguisher.tres`,
+  `items/fire_extinguisher/fire_extinguisher_world.tscn`) replacing the old
+  RedCube pickup. Its `BreakingGasBehavior` (break_on_impact) deletes the
+  payload on first contact and spawns a `MediumEmitter` emitting the dense,
+  heavier-than-air `carbon_tet` material for 10 s, tapering off over
+  the next 10 s; the gas then decays (5 s half-life) and disperses.
 
 ## Entities, damage, death, and corpses
 
@@ -419,6 +483,39 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
 - Doors: `doors/door.tscn`; test doorway is keyed with brass and starts locked.
   It sits in the main arena's south wall. A locked-door attempt shows the shared
   `bark/locked_bark.tres` `*Locked*` bubble above the nearest handle.
+- Map teleport doors: a `Door` with `teleport_scene_path` set teleports instead
+  of opening on toggle (prompt reads "Enter"): fade to black via the scene's
+  `SceneFader` (`world/scene_fader.gd`, CanvasLayer present in both maps),
+  `change_scene_to_file`, then the new scene's fader spawns the player at the
+  `TeleportArrival` (`world/teleport_arrival.gd`, group `teleport_arrival`)
+  matching `teleport_arrival_id`, facing the marker's forward, and fades in.
+  Pending spawn state is static on `SceneFader` (cleared by save/load).
+  The door also captures the player record via `SaveManager._collect_player`
+  before switching and the fader reapplies it (`_apply_player`) on arrival —
+  inventory, equipment, health, and crouch carry across teleports (position,
+  yaw, pitch, and velocity reset to the arrival marker). Z-held items and
+  dragged corpses do not cross (their records reference old-scene nodes).
+  Marker Y is player-origin height (~1.0), never floor level. The dark room's
+  far-wall door (`doors/teleport_doorway.tscn`, instance `TeleportDoorway` at
+  arena z=21.65) leads to `indoor_test.tscn`; its near-wall return door
+  (`doors/teleport_doorway_back.tscn`, instance `ReturnDoorway`) leads back.
+  `indoor_test` is a 24×20×5 m room (vs the 16×12×4 dark room) with four wall
+  torches and five rats. Save/load is already scene-generic (`scene_path`
+  saved; load switches scene), so saves work across maps. Future chunked
+  streaming would replace the full scene swap behind the same fader/arrival
+  interface. Each scene's full state is snapshotted on teleport-out
+  (`SaveManager._collect_save_data`, kept in `SceneFader._scene_snapshots`
+  keyed by scene path) and restored on teleport-in via `_apply_save_data`,
+  so doors, items, entities, and medium persist per-map across trips;
+  snapshots clear on save/load. During the fade-out the door panel swings to 10% open; knobs turn
+  with door progress generally (`rotation.z = -1.2 * eased` in
+  `_apply_panel_transform`). Teleport doorways use `open_angle_degrees = -90`
+  so the panel cracks toward the player instead of into the wall. Both
+  teleport doorways are embedded in real wall openings (segmented walls
+  with lintels plus a dark recess box just behind the panel), matching the
+  TestDoorway construction.
+  Note: scene files copied from another scene must get fresh gd_scene UIDs or
+  `change_scene_to_file` loads the cached original scene.
 - Door locking/unlocking is through inventory item Use, not the hold-E menu.
   A matching key or an item tagged `lockpick` toggles a fully closed lock.
   Keys are reusable; no lockpick item exists yet.
@@ -447,6 +544,16 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
 - Water (`world/water_body.gd`, `world/materials/water.tres`): transparent blue
   volume in the test pool (x -9..-5, z -1..7, surface y=-0.1, sloped stone basin
   from ground level at the north ramp to 4 m at the south end over an 8 m run).
+  Surface visuals: `world/water_surface.gdshader` on a subdivided
+  `PlaneMesh` (vertex waves + analytic ripple normals) with screen-space
+  refraction of the basin, depth-based Beer–Lambert absorption and in-scatter,
+  foam at shallow edges, and PBR sky/sun reflection (`render_priority` 1).
+  Volume visuals: `world/water_volume.gdshader` on a `Water/Volume` box mesh
+  matching the collision shape; it ray-box-clamps against scene depth and
+  blends analytic in-scattering (density, depth attenuation, sun forward
+  scatter, animated shaft noise) for a true underwater volume. `WaterBody`
+  feeds the volume shader its world AABB/level and tracks the directional
+  sun uniforms each frame (mirrors `MediumVolumetricRenderer`).
   Player: feet in
   water halves ground speed; camera within 0.3 m of the surface sets
   `is_swimming` (weapon stowed). At the surface, vertical motion is a

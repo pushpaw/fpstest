@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://cukbfg0545813"]
+
+[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_item"]
+[ext_resource type="PackedScene" path="res://items/fire_extinguisher/fire_extinguisher_world.tscn" id="2_world"]
+[ext_resource type="Resource" uid="uid://bcbeq35bmmlo3" path="res://items/throw/default_trajectory.tres" id="3_traj"]
+[ext_resource type="Resource" path="res://items/throw/carbon_tet_behavior.tres" id="4_behav"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"fire_extinguisher"
+display_name = "Fire Extinguisher"
+display_name_key = &"item.fire_extinguisher.name"
+description = "A throwable extinguisher that bursts on impact, releasing dense gas."
+description_key = &"item.fire_extinguisher.description"
+tags = Array[StringName]([&"throwable"])
+color = Color(0.8, 0.12, 0.1, 1)
+world_scene = ExtResource("2_world")
+world_size = 0.2
+mass_kg = 0.8
+throwable = true
+throw_trajectory = ExtResource("3_traj")
+throw_impact_behavior = ExtResource("4_behav")
+bounce_restitution = 0.3

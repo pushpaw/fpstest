@@ -17,3 +17,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.tmp
+
+# Native medium solver build artifacts (bin/*.so is committed intentionally)
+/medium/native/.sconsign.dblite
+/medium/native/src/*.os

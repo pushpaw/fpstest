@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "medium_library_init"
+compatibility_minimum = "4.3"
+
+[libraries]
+linux.editor.x86_64 = "bin/libmedium.linux.editor.x86_64.so"
+linux.template_debug.x86_64 = "bin/libmedium.linux.template_debug.x86_64.so"
+linux.template_release.x86_64 = "bin/libmedium.linux.template_release.x86_64.so"
