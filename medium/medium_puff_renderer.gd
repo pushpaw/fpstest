@@ -9,7 +9,6 @@ var _multimesh: MultiMesh
 var _puffs: Array = []
 var _spawn_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
-var _probe: Node3D
 var _illumination: Node
 var _frame_idx: int = 0
 
@@ -34,9 +33,6 @@ func _ready() -> void:
 	instance.multimesh = _multimesh
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
-	_probe = Node3D.new()
-	_probe.name = "IlluminationProbe"
-	add_child(_probe)
 	_clear_instances()
 
 func _process(delta: float) -> void:
@@ -186,9 +182,10 @@ func _update_puffs(delta: float) -> void:
 			var cached: float = bright_cache.get(cell_key, -1.0)
 			if cached >= 0.0:
 				bright = cached
-			elif _illumination != null and _probe != null:
-				_probe.global_position = pos
-				bright = clampf(0.22 + 0.78 * float(_illumination.call("get_visibility_factor", _probe)), 0.22, 1.0)
+			elif _illumination != null:
+				var lux := float(_illumination.call("get_incident_lux", pos + Vector3(0.0, -0.35, 0.0), []))
+				var ref := maxf(float(_illumination.get("reference_lux")), 0.001)
+				bright = clampf(clampf(lux / ref, 0.0, 1.0) * 0.85, 0.05, 1.0)
 				bright_cache[cell_key] = bright
 			puff["bright"] = bright
 		_multimesh.set_instance_color(write_index, Color(base_color.r * bright, base_color.g * bright, base_color.b * bright, alpha))

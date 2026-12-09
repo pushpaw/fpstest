@@ -363,9 +363,19 @@ func integrate_optical_depth(from: Vector3, to: Vector3) -> float:
 
 func get_volume_texture_data(box_min: Vector3, box_size: Vector3, resolution: int) -> Array:
 	if _solver == null:
-		return [PackedByteArray(), PackedByteArray()]
+		return [PackedByteArray(), PackedByteArray(), PackedByteArray()]
 	var result: Variant = _solver.call("get_volume_texture_data", box_min, box_size, resolution)
-	return result if result is Array else [PackedByteArray(), PackedByteArray()]
+	return result if result is Array else [PackedByteArray(), PackedByteArray(), PackedByteArray()]
+
+
+func set_volume_sun(dir: Vector3) -> void:
+	if _solver != null:
+		_solver.call("set_sun_direction", dir)
+
+
+func set_volume_omnis(positions: PackedVector3Array, colors: PackedVector3Array, ranges: PackedFloat32Array) -> void:
+	if _solver != null:
+		_solver.call("set_volume_omnis", positions, colors, ranges)
 
 
 func get_debug_stats() -> Dictionary:

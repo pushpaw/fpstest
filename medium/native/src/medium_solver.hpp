@@ -45,6 +45,8 @@ public:
 	Array serialize_chunks();
 	void apply_chunks(const Array &p_chunks);
 	Array get_volume_texture_data(const Vector3 &p_box_min, const Vector3 &p_box_size, int64_t p_resolution);
+	void set_sun_direction(const Vector3 &p_dir);
+	void set_volume_omnis(const PackedVector3Array &p_pos, const PackedVector3Array &p_color, const PackedFloat32Array &p_range);
 
 protected:
 	static void _bind_methods();
@@ -133,6 +135,10 @@ private:
 	std::vector<AABB> _blockers;
 	std::vector<AABB> _waters;
 	std::vector<AABB> _door_blockers;
+	Vector3 _sun_dir = Vector3(0.0, 1.0, 0.0);
+	std::vector<Vector3> _omni_pos;
+	std::vector<Vector3> _omni_color;
+	std::vector<double> _omni_range;
 	std::vector<WindZone> _wind_zones;
 	Vector3 _wind;
 	double _time = 0.0;

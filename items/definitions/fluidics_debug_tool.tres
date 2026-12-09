@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3]
+
+[ext_resource type="Script" path="res://items/item_definition.gd" id="1_flx"]
+
+[resource]
+script = ExtResource("1_flx")
+id = &"fluidics_debug_tool"
+display_name = "Fluidics Debug Tool"
+display_name_key = &"item.fluidics_debug_tool.name"
+description = "Left-click toggles volumetric smoke, right-click toggles smoke billboards."
+description_key = &"item.fluidics_debug_tool.description"
+tags = Array[StringName]([&"fluidics_debug_tool", &"debug"])
+color = Color(0.55, 0.8, 1, 1)

@@ -35,6 +35,7 @@ PlayerDeathScreen="*res://ui/player_death_screen.gd"
 PlayerHealthHUD="*res://ui/player_health_hud.gd"
 SaveManager="*res://save_system/save_manager.gd"
 MediumField="*res://medium/medium_field.gd"
+FluidicsDebugTool="*uid://dtlith1h6sg4o"
 
 [display]
 

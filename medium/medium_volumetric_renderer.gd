@@ -15,6 +15,7 @@ var _texture_prev_rid: RID = RID()
 var _texture_b_prev_rid: RID = RID()
 var _texture_box_min: Vector3 = Vector3.INF
 var _blend_timer: float = 1.0
+var _texture_light_rid: RID = RID()
 var _box_min: Vector3 = Vector3.INF
 var _rebake_timer: float = 0.0
 var _rebake_last_ms: float = 0.0
@@ -107,6 +108,9 @@ func _rebake(force: bool) -> void:
 	_material.set_shader_parameter("blend_factor", 0.0)
 	_material.set_shader_parameter("volume_texture", _texture_rid)
 	_material.set_shader_parameter("volume_texture_b", _texture_b_rid)
+	if meshes.size() >= 3 and meshes[2] is PackedByteArray:
+		_texture_light_rid = _upload_volume_texture(meshes[2] as PackedByteArray, _texture_light_rid, maxi(RESOLUTION / 2, 1))
+		_material.set_shader_parameter("volume_light_texture", _texture_light_rid)
 	_material.set_shader_parameter("volume_min", _box_min)
 	_mesh_instance.position = _box_min + Vector3.ONE * VOLUME_SIZE * 0.5
 	var elapsed_ms := float(Time.get_ticks_usec() - rebake_start) / 1000.0
@@ -115,17 +119,17 @@ func _rebake(force: bool) -> void:
 	_update_sun_uniforms()
 
 
-func _upload_volume_texture(bytes: PackedByteArray, rid: RID) -> RID:
-	if bytes.size() != RESOLUTION * RESOLUTION * RESOLUTION * 4:
+func _upload_volume_texture(bytes: PackedByteArray, rid: RID, res: int = RESOLUTION) -> RID:
+	if bytes.size() != res * res * res * 4:
 		return rid
 	var slices: Array[Image] = []
-	var slice_size := RESOLUTION * RESOLUTION * 4
-	for z in RESOLUTION:
-		var slice_image := Image.create_empty(RESOLUTION, RESOLUTION, false, Image.FORMAT_RGBA8)
-		slice_image.set_data(RESOLUTION, RESOLUTION, false, Image.FORMAT_RGBA8, bytes.slice(z * slice_size, (z + 1) * slice_size))
+	var slice_size := res * res * 4
+	for z in res:
+		var slice_image := Image.create_empty(res, res, false, Image.FORMAT_RGBA8)
+		slice_image.set_data(res, res, false, Image.FORMAT_RGBA8, bytes.slice(z * slice_size, (z + 1) * slice_size))
 		slices.append(slice_image)
 	if rid == RID():
-		return RenderingServer.texture_3d_create(Image.FORMAT_RGBA8, RESOLUTION, RESOLUTION, RESOLUTION, false, slices)
+		return RenderingServer.texture_3d_create(Image.FORMAT_RGBA8, res, res, res, false, slices)
 	RenderingServer.texture_3d_update(rid, slices)
 	return rid
 
@@ -133,12 +137,41 @@ func _upload_volume_texture(bytes: PackedByteArray, rid: RID) -> RID:
 func _update_sun_uniforms() -> void:
 	if _material == null:
 		return
+	var sun_dir := Vector3.UP
 	for node in get_tree().get_nodes_in_group("illumination_lights"):
 		var light := node as DirectionalLight3D
 		if light != null and light.is_visible_in_tree():
-			_material.set_shader_parameter("sun_dir_to_sun", light.global_transform.basis.z.normalized())
+			sun_dir = light.global_transform.basis.z.normalized()
+			_material.set_shader_parameter("sun_dir_to_sun", sun_dir)
 			_material.set_shader_parameter("sun_color", Color(light.light_color, 1.0) * light.light_energy)
-			return
+			break
+	if _field != null and _field.has_method("set_volume_sun"):
+		_field.call("set_volume_sun", sun_dir)
+	_push_volume_omnis()
+
+
+func _push_volume_omnis() -> void:
+	if _field == null or _box_min == Vector3.INF:
+		return
+	var center := _box_min + Vector3.ONE * VOLUME_SIZE * 0.5
+	var candidates: Array = []
+	for node in get_tree().get_nodes_in_group("illumination_lights"):
+		var omni := node as OmniLight3D
+		if omni != null and omni.is_visible_in_tree():
+			candidates.append(omni)
+	candidates.sort_custom(func(a: OmniLight3D, b: OmniLight3D) -> bool:
+		return a.global_position.distance_squared_to(center) < b.global_position.distance_squared_to(center))
+	var positions := PackedVector3Array()
+	var colors := PackedVector3Array()
+	var ranges := PackedFloat32Array()
+	for i in mini(candidates.size(), 8):
+		var omni := candidates[i] as OmniLight3D
+		positions.append(omni.global_position)
+		var c: Color = omni.light_color * omni.light_energy
+		colors.append(Vector3(c.r, c.g, c.b))
+		ranges.append(omni.omni_range)
+	if _field.has_method("set_volume_omnis"):
+		_field.call("set_volume_omnis", positions, colors, ranges)
 
 
 func _shader_code() -> String:
@@ -151,6 +184,7 @@ uniform sampler3D volume_texture_b : repeat_disable, filter_linear;
 uniform sampler3D volume_texture_prev : repeat_disable, filter_linear;
 uniform sampler3D volume_texture_b_prev : repeat_disable, filter_linear;
 uniform float blend_factor = 1.0;
+uniform sampler3D volume_light_texture : repeat_disable, filter_linear;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec3 volume_min = vec3(0.0);
 uniform vec3 volume_size = vec3(24.0);
@@ -238,7 +272,10 @@ void fragment() {
 		float alpha = 1.0 - exp(-sigma * step_len);
 		if (alpha > 0.001) {
 			vec3 alb = (sigmas.r * smoke_color.rgb + sigmas.g * fog_color.rgb + sigmas.b * dense_color.rgb + carbon_sigma * carbon_color.rgb + generic_sigma * generic_color.rgb) / max(sigma, 0.0001);
-			vec3 emission = alb * (sun_color * phase * 0.9 + vec3(0.1, 0.11, 0.13));
+			vec4 light_tex = texture(volume_light_texture, uvw);
+			float sun_vis = light_tex.r;
+			vec3 omni_baked = light_tex.gba * 2.0;
+			vec3 emission = alb * (sun_color * phase * sun_vis * 0.9 + omni_baked * 0.5 + vec3(0.03, 0.032, 0.036));
 			float heat_norm = clamp(-log(1.0 - clamp(sample_tex.a, 0.0, 0.996)) / 2.2, 0.0, 1.0);
 			emission += vec3(1.0, 0.4, 0.08) * heat_norm * 4.0;
 			accum += transmittance * alpha * emission;

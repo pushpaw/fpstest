@@ -86,7 +86,14 @@ read this when working on a specific system.
   texture (smoke/fog/dense_gas extinction-weighted channels + heat, rebaked
   around the camera every 1 s / 2.5 m of movement with prev/curr temporal
   blending in the shader so updates don't pop) in a 24 m box with sun
-  forward-scattering, noise detail, ambient term, and scene-depth clipping,
+  forward-scattering, noise detail, ambient term, and scene-depth clipping.
+  Smoke lighting is baked per voxel by the native solver at rebake time
+  into a half-resolution texture (sun visibility via segment tests against
+  blocker AABBs, omni tint distance-attenuated and occlusion-checked), so
+  each smoke sample is lit by its own location's light, not the camera's.
+  The ambient term is unchanged. Puff brightness uses single-point incident
+  lux at the puff position — the brightest-of-points visibility factor
+  reads sunlit when a probe point falls inside the ceiling slab.
   so gases read as true volumetric scattering/occlusion. The debug overlay
   shows native tick timings/chunk stats under the FPS readout. Smoke is
   tuned to rise as a thin fast column and pool at ceilings (buoyancy 1.6 +
@@ -504,6 +511,11 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
 - Targets expose up to four `get_illumination_points()`, an `albedo`, and
   `self_luminous`.
 - AI debug panel: `debug/ai_debug_tool.gd` (red cube tool).
+- Fluidics debug panel: `debug/fluidics_debug_tool.gd` (blue cube, tagged
+  `fluidics_debug_tool`; autoload `FluidicsDebugTool`). While deployed, LMB
+  toggles the volumetric layer and RMB toggles puff billboards independently,
+  for diagnosing smoke rendering issues. Panel also shows particle/chunk
+  counts and the volumetric renderer's sun-reach scalar.
 
 ## World and other systems
 

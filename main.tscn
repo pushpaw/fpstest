@@ -17,7 +17,6 @@
 [ext_resource type="Resource" uid="uid://d3pcy1lsolj55" path="res://sound/footsteps/humanoid_boots.tres" id="9_0odxb"]
 [ext_resource type="Script" uid="uid://bnyuipqfxvfwv" path="res://debug_interact_cone.gd" id="9_074og"]
 [ext_resource type="Resource" uid="uid://dggj874my5c44" path="res://inventory/player_inventory.tres" id="9_b1qrp"]
-[ext_resource type="Resource" uid="uid://dctadh4ap6g0d" path="res://items/instances/test_cube.tres" id="10_dg77c"]
 [ext_resource type="Script" uid="uid://cc4n6n8twolxm" path="res://items/weapons/weapon_component.gd" id="10_lswn8"]
 [ext_resource type="Resource" uid="uid://b2hlfa730540y" path="res://interaction/pick_up_interaction.tres" id="11_ycdy4"]
 [ext_resource type="Resource" uid="uid://xeuqxt3xk216" path="res://items/instances/black_cube.tres" id="14_yaehf"]
@@ -29,6 +28,7 @@
 [ext_resource type="Resource" path="res://items/instances/brown_box.tres" id="18_cegan"]
 [ext_resource type="Script" uid="uid://bandqkshx0hl3" path="res://time_of_day.gd" id="20_82xsv"]
 [ext_resource type="PackedScene" uid="uid://l1jyrtfa1m4a" path="res://entities/chudley.tscn" id="21_getpj"]
+[ext_resource type="Resource" path="res://items/instances/fluidics_debug_tool.tres" id="23_6iyjs"]
 [ext_resource type="Resource" path="res://items/instances/prototype_weapon.tres" id="23_xuqvo"]
 [ext_resource type="Resource" uid="uid://n1mbo8vo3n36" path="res://items/instances/bouncy_ball.tres" id="24_b1qrp"]
 [ext_resource type="Resource" path="res://items/instances/test_ammo.tres" id="24_qsp4k"]
@@ -215,19 +215,19 @@ roughness = 0.4
 albedo_color = Color(0.2, 0.8, 0.3, 1)
 roughness = 0.4
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_uit24"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ruth0"]
 albedo_color = Color(0.03, 0.03, 0.03, 1)
 roughness = 0.4
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ruth0"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sm6fg"]
 albedo_color = Color(0.95, 0.95, 0.95, 1)
 roughness = 0.4
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sm6fg"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_b17eg"]
 albedo_color = Color(0.72, 0.55, 0.36, 1)
 roughness = 0.4
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_b17eg"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ntx8l"]
 albedo_color = Color(0.85, 0.15, 0.15, 1)
 roughness = 0.4
 
@@ -821,7 +821,7 @@ text = "Apply"
 [node name="BlueCube" parent="WorldItems" unique_id=175517752 instance=ExtResource("7_5vw27")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, -2)
 can_pick_up = true
-item = ExtResource("10_dg77c")
+item = ExtResource("23_6iyjs")
 interaction = ExtResource("11_ycdy4")
 
 [node name="Placeholder" parent="WorldItems/BlueCube/Visual" parent_id_path=PackedInt32Array(175517752, 342244502) index="0" unique_id=2035552438]
@@ -854,7 +854,7 @@ item = ExtResource("14_yaehf")
 interaction = ExtResource("11_ycdy4")
 
 [node name="Placeholder" parent="WorldItems/BlackCube/Visual" parent_id_path=PackedInt32Array(1980463464, 342244502) index="0" unique_id=2035552438]
-material_override = SubResource("StandardMaterial3D_uit24")
+material_override = SubResource("StandardMaterial3D_ruth0")
 
 [node name="WhiteCube" parent="WorldItems" unique_id=754813829 instance=ExtResource("7_5vw27")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.05, -2)
@@ -863,7 +863,7 @@ item = ExtResource("15_074og")
 interaction = ExtResource("11_ycdy4")
 
 [node name="Placeholder" parent="WorldItems/WhiteCube/Visual" parent_id_path=PackedInt32Array(754813829, 342244502) index="0" unique_id=2035552438]
-material_override = SubResource("StandardMaterial3D_ruth0")
+material_override = SubResource("StandardMaterial3D_sm6fg")
 
 [node name="BrownBox" parent="WorldItems" unique_id=1630848718 instance=ExtResource("7_5vw27")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.2, -2)
@@ -874,7 +874,7 @@ interaction = ExtResource("11_ycdy4")
 
 [node name="Placeholder" parent="WorldItems/BrownBox/Visual" parent_id_path=PackedInt32Array(1630848718, 342244502) index="0" unique_id=2035552438]
 transform = Transform3D(4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0)
-material_override = SubResource("StandardMaterial3D_sm6fg")
+material_override = SubResource("StandardMaterial3D_b17eg")
 
 [node name="PrototypeWeapon" parent="WorldItems" unique_id=1226705772 instance=ExtResource("7_5vw27")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.05, 0.8)
@@ -899,7 +899,7 @@ item = ExtResource("32_6iyjs")
 interaction = ExtResource("11_ycdy4")
 
 [node name="Placeholder" parent="WorldItems/RedCube/Visual" parent_id_path=PackedInt32Array(383800985, 342244502) index="0" unique_id=2035552438]
-material_override = SubResource("StandardMaterial3D_b17eg")
+material_override = SubResource("StandardMaterial3D_ntx8l")
 
 [node name="InventoryUI" type="CanvasLayer" parent="." unique_id=611621386]
 process_mode = 3

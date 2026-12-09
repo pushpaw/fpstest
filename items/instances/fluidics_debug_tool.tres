@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="ItemInstance" format=3]
+
+[ext_resource type="Resource" path="res://items/definitions/fluidics_debug_tool.tres" id="1_flx"]
+[ext_resource type="Script" path="res://items/item_instance.gd" id="2_flx"]
+
+[resource]
+script = ExtResource("2_flx")
+definition = ExtResource("1_flx")

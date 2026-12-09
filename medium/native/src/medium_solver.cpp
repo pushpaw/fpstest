@@ -51,6 +51,8 @@ void MediumSolver::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("serialize_chunks"), &MediumSolver::serialize_chunks);
 	ClassDB::bind_method(D_METHOD("apply_chunks", "chunks"), &MediumSolver::apply_chunks);
 	ClassDB::bind_method(D_METHOD("get_volume_texture_data", "box_min", "box_size", "resolution"), &MediumSolver::get_volume_texture_data);
+	ClassDB::bind_method(D_METHOD("set_sun_direction", "dir"), &MediumSolver::set_sun_direction);
+	ClassDB::bind_method(D_METHOD("set_volume_omnis", "pos", "color", "range"), &MediumSolver::set_volume_omnis);
 }
 
 bool MediumSolver::_in_domain(const IVec &c) const {
@@ -1274,9 +1276,59 @@ IVec MediumSolver::_chunk_of_cell(const IVec &cell) {
 	return IVec{floordiv16(cell.x), floordiv16(cell.y), floordiv16(cell.z)};
 }
 
+void MediumSolver::set_sun_direction(const Vector3 &p_dir) {
+	if (p_dir.length_squared() > 0.0001) {
+		_sun_dir = p_dir.normalized();
+	}
+}
+
+void MediumSolver::set_volume_omnis(const PackedVector3Array &p_pos, const PackedVector3Array &p_color, const PackedFloat32Array &p_range) {
+	_omni_pos.clear();
+	_omni_color.clear();
+	_omni_range.clear();
+	int64_t n = std::min<int64_t>(std::min<int64_t>(p_pos.size(), p_color.size()), std::min<int64_t>(p_range.size(), 8));
+	for (int64_t i = 0; i < n; i++) {
+		_omni_pos.push_back(p_pos[i]);
+		_omni_color.push_back(p_color[i]);
+		_omni_range.push_back((double)p_range[i]);
+	}
+}
+
+static bool _segment_hits_aabb(const AABB &b, const Vector3 &p0, const Vector3 &p1) {
+	const double o[3] = { p0.x, p0.y, p0.z };
+	const double d[3] = { p1.x - p0.x, p1.y - p0.y, p1.z - p0.z };
+	const double mn[3] = { b.position.x, b.position.y, b.position.z };
+	const double mx[3] = { b.position.x + b.size.x, b.position.y + b.size.y, b.position.z + b.size.z };
+	double tmin = 0.0;
+	double tmax = 1.0;
+	for (int axis = 0; axis < 3; axis++) {
+		if (std::fabs(d[axis]) < 1e-9) {
+			if (o[axis] < mn[axis] || o[axis] > mx[axis]) {
+				return false;
+			}
+		} else {
+			double inv = 1.0 / d[axis];
+			double t1 = (mn[axis] - o[axis]) * inv;
+			double t2 = (mx[axis] - o[axis]) * inv;
+			if (t1 > t2) {
+				double tmp = t1;
+				t1 = t2;
+				t2 = tmp;
+			}
+			tmin = std::max(tmin, t1);
+			tmax = std::min(tmax, t2);
+			if (tmax < tmin) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 Array MediumSolver::get_volume_texture_data(const Vector3 &p_box_min, const Vector3 &p_box_size, int64_t p_resolution) {
 	Array result;
 	if (p_resolution <= 0) {
+		result.append(PackedByteArray());
 		result.append(PackedByteArray());
 		result.append(PackedByteArray());
 		return result;
@@ -1362,8 +1414,60 @@ Array MediumSolver::get_volume_texture_data(const Vector3 &p_box_min, const Vect
 			}
 		}
 	}
+	// Baked per-voxel lighting texture at half resolution: R = sun visibility
+	// (segment vs blocker AABBs), GBA = omni tint (distance-attenuated,
+	// occlusion-checked), soft-clamped to 0..1 (decoded x2 in shader).
+	int lres = std::max(1, res / 2);
+	PackedByteArray out_c;
+	out_c.resize((int64_t)lres * lres * lres * 4);
+	{
+		uint8_t *pc = out_c.ptrw();
+		Vector3 lstep(p_box_size.x / lres, p_box_size.y / lres, p_box_size.z / lres);
+		auto segment_blocked = [&](const Vector3 &a, const Vector3 &b) {
+			for (const AABB &bb : _blockers) {
+				if (_segment_hits_aabb(bb, a, b)) {
+					return true;
+				}
+			}
+			for (const AABB &bb : _door_blockers) {
+				if (_segment_hits_aabb(bb, a, b)) {
+					return true;
+				}
+			}
+			return false;
+		};
+		for (int tz = 0; tz < lres; tz++) {
+			for (int ty = 0; ty < lres; ty++) {
+				for (int tx = 0; tx < lres; tx++) {
+					Vector3 center = p_box_min + Vector3((tx + 0.5) * lstep.x, (ty + 0.5) * lstep.y, (tz + 0.5) * lstep.z);
+					Vector3 sun_start = center + _sun_dir * 0.3;
+					double sun_vis = segment_blocked(sun_start, sun_start + _sun_dir * 40.0) ? 0.0 : 1.0;
+					Vector3 omni = Vector3();
+					for (size_t li = 0; li < _omni_pos.size(); li++) {
+						double range = _omni_range[li];
+						double d = center.distance_to(_omni_pos[li]);
+						if (d >= range || d < 0.001) {
+							continue;
+						}
+						if (segment_blocked(center, _omni_pos[li])) {
+							continue;
+						}
+						double att = 1.0 - smoothstep(0.0, range, d);
+						att *= att;
+						omni += _omni_color[li] * att;
+					}
+					int64_t cursor = (((int64_t)tz * lres + ty) * lres + tx) * 4;
+					pc[cursor++] = (uint8_t)(clampd(sun_vis, 0.0, 1.0) * 255.0);
+					pc[cursor++] = (uint8_t)(clampd(omni.x * 0.5, 0.0, 1.0) * 255.0);
+					pc[cursor++] = (uint8_t)(clampd(omni.y * 0.5, 0.0, 1.0) * 255.0);
+					pc[cursor++] = (uint8_t)(clampd(omni.z * 0.5, 0.0, 1.0) * 255.0);
+				}
+			}
+		}
+	}
 	result.append(out_a);
 	result.append(out_b);
+	result.append(out_c);
 	return result;
 }
 
