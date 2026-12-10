@@ -45,6 +45,7 @@
 [ext_resource type="Resource" uid="uid://cl1qdx2ugyu24" path="res://world/materials/stone.tres" id="42_0n3wm"]
 [ext_resource type="Resource" uid="uid://ccyqxb5ur65vl" path="res://world/materials/carpet.tres" id="43_qnost"]
 [ext_resource type="Script" uid="uid://s0wwve8l5lbu" path="res://world/water_body.gd" id="44_0n3wm"]
+[ext_resource type="Resource" path="res://world/materials/mud.tres" id="45_4w656"]
 [ext_resource type="Resource" uid="uid://u4itqkm12jnp" path="res://world/materials/water.tres" id="45_qnost"]
 [ext_resource type="Shader" uid="uid://hixmgw0lrn5i" path="res://world/water_surface.gdshader" id="46_hrvbo"]
 [ext_resource type="Script" uid="uid://dnpcmwqqnqb0l" path="res://medium/medium_emitter.gd" id="46_qnost"]
@@ -203,7 +204,7 @@ size = Vector3(3, 0.5, 3)
 [sub_resource type="BoxShape3D" id="BoxShape3D_kek77"]
 size = Vector3(3, 0.5, 3)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6iyjs"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_uit24"]
 albedo_color = Color(0.55, 0.8, 1, 1)
 roughness = 0.4
 
@@ -258,6 +259,9 @@ roughness = 0.9
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rnkwl"]
 albedo_color = Color(0.6, 0.15, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_uatky"]
+albedo_color = Color(0.4, 0.26, 0.13, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_gngh3"]
 size = Vector3(2, 20, 2)
@@ -825,7 +829,7 @@ item = ExtResource("23_6iyjs")
 interaction = ExtResource("11_ycdy4")
 
 [node name="Placeholder" parent="WorldItems/BlueCube/Visual" parent_id_path=PackedInt32Array(175517752, 342244502) index="0" unique_id=2035552438]
-material_override = SubResource("StandardMaterial3D_6iyjs")
+material_override = SubResource("StandardMaterial3D_uit24")
 
 [node name="FireExtinguisher" parent="WorldItems" unique_id=511908707 instance=ExtResource("7_5vw27")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0.05, -2)
@@ -1101,6 +1105,20 @@ material_override = SubResource("StandardMaterial3D_rnkwl")
 mesh = SubResource("BoxMesh_abqjc")
 
 [node name="Collision" type="CollisionShape3D" parent="MaterialPatches/CarpetPatch" unique_id=1153243306]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+shape = SubResource("BoxShape3D_6iyjs")
+
+[node name="@StaticBody3D@20095" type="StaticBody3D" parent="MaterialPatches" unique_id=1807272419]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, -8.4)
+script = ExtResource("1_come4")
+material = ExtResource("45_4w656")
+
+[node name="Mesh" type="MeshInstance3D" parent="MaterialPatches/@StaticBody3D@20095" unique_id=1443354642]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+material_override = SubResource("StandardMaterial3D_uatky")
+mesh = SubResource("BoxMesh_abqjc")
+
+[node name="Collision" type="CollisionShape3D" parent="MaterialPatches/@StaticBody3D@20095" unique_id=2123341534]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 shape = SubResource("BoxShape3D_6iyjs")
 

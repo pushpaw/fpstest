@@ -130,7 +130,14 @@ read this when working on a specific system.
   Chunks (quantized) and the material registry serialize through save/load;
   scene changes clear the field. Test emitters: `SmokeSource` and
   `DenseGasSource` in `main.tscn`; torches emit smoke/heat from their `Tip`
-  via a `SmokeEmitter` child in `torch_model.tscn`.
+  via a `SmokeEmitter` child in `torch_model.tscn`. Torch light is warm
+  (~3200 K equivalent color set at runtime by `torch_flicker.gd`, which
+  also runs a brightness-only guttering flicker; Godot does not persist
+  `light_temperature` in `.tscn`) with soft shadows (`shadow_blur`
+  4.0, opacity 1.0, light size 0.0 — any light size leaks light through
+  walls/doors at grazing angles (and into shadow centers as donuts)) and a per-instance guttering flicker:
+  energy/attenuation noise, small position jitter, flame-tip scale
+  breathing, and smoke emission modulation.
 - Birds (`environment/bird.gd` + `environment/bird_spawner.gd`, spawner node
   in `main.tscn`): purely ambient V-shaped silhouettes (unshaded dark boxes,
   1.8 m wingspan, each arm bending at its midpoint via elbow pivots). Groups
@@ -144,7 +151,13 @@ read this when working on a specific system.
   group and never affect gameplay.
 - Interaction is component-based under `interaction/`: pickup, talk, doors, loot.
 - Hold-E menu code exists but is currently disabled through
-  `PlayerInteractor.interaction_menu_enabled = false`.
+  `PlayerInteractor.interaction_menu_enabled = false`. The hold threshold
+  (0.3 s) is reused for hold-to-equip: holding E on an equippable world item
+  (viewmodel or throwable) picks it up, unequips the current occupant of the
+  deployed slot back to inventory-only, equips the new item there, and
+  deploys the slot (unstows) unless a stow mode (swimming/climbing/item-use/
+  death) is active. Tap E remains plain pickup; the prompt appends
+  `Hold to equip (E)` for equippable items.
 - `ItemUseController`'s bottom-center prompt label is the shared prompt
   element: while item-use targeting is active it shows the use/cancel text,
   otherwise it shows `PlayerInteractor.get_interaction_prompt_text()`.
@@ -508,6 +521,10 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   - The 5% yellow debug cone is shown only for the AI debug target.
 - Sight is illumination-gated through `Illumination.get_visibility_factor()`.
   Pitch black is invisible; self-luminous targets are always visible.
+  Occlusion raycasts use mask 3 (world layer 1 + item layer 2), so item
+  geometry (e.g. a torch's own stick) blocks sampled light correctly; the
+  former blanket self-luminous exemption is gone — targets exclude their
+  own RIDs instead.
 - Targets expose up to four `get_illumination_points()`, an `albedo`, and
   `self_luminous`.
 - AI debug panel: `debug/ai_debug_tool.gd` (red cube tool).
@@ -528,6 +545,14 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   `change_scene_to_file`, then the new scene's fader spawns the player at the
   `TeleportArrival` (`world/teleport_arrival.gd`, group `teleport_arrival`)
   matching `teleport_arrival_id`, facing the marker's forward, and fades in.
+  The fade uses a linear-burn screen shader (`base + blend − 1`, blend
+  sweeping white→black so highlights crush first; the sampled base is
+  clamped to [0,1] first so HDR-bright pixels can't leak through at full
+  burn) on an always-visible top-layer (1000) overlay with a plain black
+  backing rect synced to the burn value (covers any frame where the shader
+  rect doesn't draw, e.g. first-use compile after a scene swap), with a
+  ~200 ms hold at black after arrival before fading back in, so no UI
+  flashes through the transition.
   Pending spawn state is static on `SceneFader` (cleared by save/load).
   The door also captures the player record via `SaveManager._collect_player`
   before switching and the fader reapplies it (`_apply_player`) on arrival —
@@ -539,7 +564,16 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   arena z=21.65) leads to `indoor_test.tscn`; its near-wall return door
   (`doors/teleport_doorway_back.tscn`, instance `ReturnDoorway`) leads back.
   `indoor_test` is a 24×20×5 m room (vs the 16×12×4 dark room) with four wall
-  torches and five rats. Save/load is already scene-generic (`scene_path`
+  torches and five rats. It has a permanent floor-fog emitter (`ground_fog`:
+  carbon-tet buoyancy, ~86400 s half-life so it accumulates and clings to the
+  floor), three tall narrow windows in the far wall glazed with glass panes
+  (solid to the player, shadowless so moonlight enters), and fixed moonlight
+  (dim blue directional + dark procedural night sky with its moon disc —
+  `sun_angle_max` 5°, at visual infinity aligned with the light; no
+  `TimeOfDay` node, so scrolling does not change it). Glass panes sit on
+  collision layer 4 so they block the player but not the Illumination
+  sampler's mask-1 occlusion raycasts (layer-1 glass made moonlight read
+  as fully occluded) or the medium solver's baked sun visibility. Save/load is already scene-generic (`scene_path`
   saved; load switches scene), so saves work across maps. Future chunked
   streaming would replace the full scene swap behind the same fader/arrival
   interface. Each scene's full state is snapshotted on teleport-out
@@ -579,7 +613,33 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   (unassigned -> default material). Consumers: thrown bounce restitution and
   collision sounds, plus footsteps (downward raycast picks material variants,
   adds material gain, and tags the event with the material id).
-- Test materials/patches: wood (bounce 0.35), metal (0.85), stone (0.5), and
+- Footprints: every audible footstep (`FootstepComponent._emit_step`) appends
+  a trail record (pos, normal, yaw, side, material id, time) to that entity's
+  ring buffer (cap 512, no timed fade — the wet/dirty condition will fade
+  later), exposed via `get_footprint_records()` for future NPC
+  visual/olfactory detection and save/load. Visible decals spawn only on
+  surfaces whose `WorldMaterial.collects_footnotes` is true (currently just
+  the default material, i.e. the gray grid everywhere; snow/carpet later),
+  from a pooled `FootprintDecals` autoload (256 Godot `Decal` nodes,
+  round-robin, placeholder ellipse texture), oriented to the ground normal.
+  Wetness (player): wading sets `wet_feet`, submersion/swimming sets
+  whole-body wet too (`player.gd` levels 0..1 via `is_wet_feet()` /
+  `is_body_wet()`); both decay exponentially (45 s half-life) once out of
+  the water. Wet steps leave decals on any surface (bypassing
+  `collects_footnotes`) with intensity scaled by remaining wetness, and
+  records store wetness. Foot subtypes: mud (built up while standing/walking
+  on the `mud` material — arena `MudPatch2`; brown prints) and blood (red
+  prints; acquisition from blood pools deferred until those exist, state +
+  `contaminate_blood_feet()` ready). The last-acquired contaminant dominates
+  print tint (blood > mud > water by recency, levels decay independently);
+  entering water washes mud/blood off, leaving plain wet. TODO: faster
+  drying near heat sources. Entities notice visible trails via
+  `EntityAI._poll_footprints` (with the smell poll): interest by contaminant
+  (blood 1.0 > mud 0.6 > water 0.35 > dry-on-collecting 0.15) × recency
+  (~90 s) × distance (18 m); above threshold they novelty-observe, remember,
+  and `move_to` the freshest print, so a trail can be followed print-to-print.
+- Test materials/patches: glass (bounce 0.85; metallic transparent panes,
+  shadowless so light passes), wood (bounce 0.35), metal (0.85), stone (0.5), and
   carpet (0.05) live in `world/materials/` with impact/footstep sound variants
   in `sound/definitions/`; colored ground patches sit at
   `MaterialPatches/*Patch` (east column at x=6) in the arena.
@@ -643,3 +703,11 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   shapes need an explicit `mass_kg`.
 - `ERROR: NO GRAB` has appeared at startup historically; investigate if it blocks.
 - Advanced AI backup is reference only.
+- KNOWN BUG (deferred): a brief grey flash (1–2 frames, UI briefly visible)
+  occurs between fade-out and fade-in on teleport door transitions. The
+  `SceneFader` already uses an always-visible layer-1000 linear-burn overlay
+  with LDR-clamped base and an alpha-synced black backing rect, verified
+  pure black at full burn, but the flash persists at exactly the scene-swap
+  boundary. Too fast to capture with screenshot tooling; revisit with
+  frame-level instrumentation (e.g. per-frame burn/visibility logging in
+  `SceneFader._process` around `change_scene_to_file`) when resuming.

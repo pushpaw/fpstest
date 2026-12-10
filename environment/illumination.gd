@@ -4,7 +4,7 @@ extends Node
 ## EnvironmentZones to estimate reflected light for perception code.
 
 ## Only world bodies/architecture occlude light for gameplay visibility.
-const OCCLUSION_COLLISION_MASK := 1
+const OCCLUSION_COLLISION_MASK := 3
 const DIRECTIONAL_PROBE_DISTANCE := 100.0
 const MIN_CONTRIBUTION := 0.001
 const DEFAULT_ALBEDO := 0.5
@@ -148,17 +148,4 @@ func _is_occluded(from: Vector3, to: Vector3, exclude: Array) -> bool:
 	query.collide_with_bodies = true
 	query.exclude = exclude
 	var hit := get_tree().root.world_3d.direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return false
-	var collider := hit.get("collider") as Node
-	if collider != null and _collider_is_self_luminous(collider):
-		return false
-	return true
-
-func _collider_is_self_luminous(collider: Node) -> bool:
-	var current := collider
-	while current != null:
-		if current.has_method("is_self_luminous") and bool(current.call("is_self_luminous")):
-			return true
-		current = current.get_parent()
-	return false
+	return not hit.is_empty()

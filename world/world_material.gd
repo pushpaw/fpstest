@@ -6,3 +6,6 @@ extends Resource
 @export var collision_sound: SoundDefinition
 @export_range(-40.0, 40.0, 0.1) var footstep_gain_db: float = 0.0
 @export var footstep_sounds: Array[SoundDefinition] = []
+## When true, footsteps on this surface leave visible decals (snow, carpet,
+## mud). Footprint trail records are kept regardless of surface.
+@export var collects_footnotes: bool = false

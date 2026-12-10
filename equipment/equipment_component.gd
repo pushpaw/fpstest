@@ -126,6 +126,9 @@ func pop_stow_state(reason: StringName) -> void:
 func has_stow_state(reason: StringName) -> bool:
 	return _stow_requests.has(reason)
 
+func has_any_stow_request() -> bool:
+	return not _stow_requests.is_empty()
+
 func get_deployed_item() -> ItemInstance:
 	return get_slot(deployed_slot)
 

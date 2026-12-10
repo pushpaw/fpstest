@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="GasMaterial" format=3]
+
+[ext_resource type="Script" path="res://medium/gas_material.gd" id="1_gfog"]
+
+[resource]
+script = ExtResource("1_gfog")
+id = &"ground_fog"
+color = Color(0.8, 0.84, 0.9, 1)
+extinction = 1.4
+buoyancy = -1.2
+half_life_seconds = 86400.0
+diffusion_scale = 1.2

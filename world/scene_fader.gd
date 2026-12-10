@@ -5,8 +5,21 @@ extends CanvasLayer
 ## pending arrival spawn and fades back in. Pending spawn state is static so
 ## it survives the scene change without an autoload.
 
-const FADE_OUT_SECONDS := 0.32
-const FADE_IN_SECONDS := 0.45
+const FADE_OUT_SECONDS := 0.48
+const FADE_IN_SECONDS := 0.68
+const FADE_IN_DELAY_SECONDS := 0.2
+
+const _SHADER_CODE := """
+shader_type canvas_item;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
+uniform float burn : hint_range(0.0, 1.0) = 0.0;
+
+void fragment() {
+	vec3 base = clamp(texture(screen_texture, SCREEN_UV).rgb, 0.0, 1.0);
+	vec3 blend_col = vec3(1.0 - burn);
+	COLOR = vec4(clamp(base + blend_col - 1.0, 0.0, 1.0), 1.0);
+}
+"""
 
 static var _pending_arrival_id: StringName = &""
 static var _has_pending_spawn: bool = false
@@ -42,29 +55,49 @@ static func has_pending_spawn() -> bool:
 
 
 var _rect: ColorRect
+var _backing: ColorRect
+var _material: ShaderMaterial
 var _tween: Tween
 
 
 func _ready() -> void:
 	add_to_group("scene_fader")
-	layer = 200
+	layer = 1000
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rect = ColorRect.new()
 	_rect.name = "FadeRect"
 	_rect.color = Color(0.0, 0.0, 0.0, 0.0)
 	_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backing = ColorRect.new()
+	_backing.name = "FadeBacking"
+	_backing.color = Color(0.0, 0.0, 0.0, 1.0 if _has_pending_spawn else 0.0)
+	_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backing.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_backing)
+	var shader := Shader.new()
+	shader.code = _SHADER_CODE
+	_material = ShaderMaterial.new()
+	_material.shader = shader
+	_material.set_shader_parameter("burn", 1.0 if _has_pending_spawn else 0.0)
+	_rect.material = _material
+	_rect.visible = true
 	add_child(_rect)
 	if _has_pending_spawn:
-		_rect.color.a = 1.0
 		_apply_pending_spawn_deferred()
 
 
+func _process(_delta: float) -> void:
+	if _backing != null and _material != null:
+		_backing.color.a = float(_material.get_shader_parameter("burn"))
+
+
 func fade_out() -> void:
+	_rect.visible = true
 	if _tween != null and _tween.is_running():
 		_tween.kill()
 	_tween = create_tween()
-	_tween.tween_property(_rect, "color:a", 1.0, FADE_OUT_SECONDS)
+	_tween.tween_property(_material, "shader_parameter/burn", 1.0, FADE_OUT_SECONDS)
 	await _tween.finished
 
 
@@ -104,6 +137,7 @@ func _apply_pending_spawn_deferred() -> void:
 		var body := player as CharacterBody3D
 		if body != null:
 			body.velocity = Vector3.ZERO
+	await get_tree().create_timer(FADE_IN_DELAY_SECONDS).timeout
 	_fade_in()
 
 
@@ -124,4 +158,4 @@ func _fade_in() -> void:
 	if _tween != null and _tween.is_running():
 		_tween.kill()
 	_tween = create_tween()
-	_tween.tween_property(_rect, "color:a", 0.0, FADE_IN_SECONDS)
+	_tween.tween_property(_material, "shader_parameter/burn", 0.0, FADE_IN_SECONDS)

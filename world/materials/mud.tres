@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WorldMaterial" format=3]
+
+[ext_resource type="Resource" path="res://sound/definitions/impact_stone.tres" id="1_mud"]
+[ext_resource type="Script" path="res://sound/sound_definition.gd" id="2_mud"]
+[ext_resource type="Resource" path="res://sound/definitions/footsteps/footstep_stone_01.tres" id="3_mud"]
+[ext_resource type="Resource" path="res://sound/definitions/footsteps/footstep_stone_02.tres" id="4_mud"]
+[ext_resource type="Script" path="res://world/world_material.gd" id="5_mud"]
+
+[resource]
+script = ExtResource("5_mud")
+id = &"mud"
+bounce_restitution = 0.3
+collision_sound = ExtResource("1_mud")
+footstep_gain_db = -2.0
+footstep_sounds = Array[ExtResource("2_mud")]([ExtResource("3_mud"), ExtResource("4_mud")])
+collects_footnotes = true

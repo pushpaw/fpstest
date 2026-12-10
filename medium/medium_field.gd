@@ -134,6 +134,9 @@ func _scan_blockers() -> void:
 	var scene := get_tree().current_scene
 	if scene != null:
 		for body in scene.find_children("*", "StaticBody3D", true, false):
+			var mat: Variant = body.call("get_assigned_world_material") if body.has_method("get_assigned_world_material") else null
+			if mat is WorldMaterial and (mat as WorldMaterial).id == &"glass":
+				continue
 			for shape_node in body.find_children("*", "CollisionShape3D", true, false):
 				_append_shape_aabb(shape_node as CollisionShape3D, _blockers)
 		for water in scene.find_children("*", "WaterBody", true, false):

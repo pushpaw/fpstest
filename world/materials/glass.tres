@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="WorldMaterial" format=3]
+
+[ext_resource type="Resource" path="res://sound/definitions/impact_metal.tres" id="1_gls"]
+[ext_resource type="Script" path="res://world/world_material.gd" id="2_gls"]
+
+[resource]
+script = ExtResource("2_gls")
+id = &"glass"
+bounce_restitution = 0.85
+collision_sound = ExtResource("1_gls")

@@ -155,7 +155,11 @@ func _handle_interact_input(delta: float) -> void:
 	if _interact_holding and Input.is_action_pressed(interact_action):
 		_interact_hold_time += delta
 		if _interact_hold_time >= interaction_menu_hold_time:
-			_open_action_menu()
+			if _try_hold_equip():
+				_interact_holding = false
+				_interact_hold_time = 0.0
+			else:
+				_open_action_menu()
 	if _interact_holding and Input.is_action_just_released(interact_action):
 		_interact_holding = false
 		# If we managed to open the multi-action menu, releasing E should not
@@ -172,6 +176,47 @@ func _try_interact_default() -> void:
 	if actions.is_empty():
 		return
 	_execute_action(component, actions[0])
+
+
+func _is_equippable(item: ItemInstance) -> bool:
+	if item == null or item.definition == null:
+		return false
+	return item.definition.viewmodel_scene != null or item.definition.throwable
+
+
+## Holding E past the menu threshold on an equippable world item picks it up,
+## equips it into the currently deployed slot (unequipping the occupant back
+## to inventory-only), and deploys that slot unless a stow mode blocks it.
+func _try_hold_equip() -> bool:
+	if equipment_component == null or inventory_component == null or inventory_component.inventory == null:
+		return false
+	var component := _find_focused_interaction_component()
+	if component == null:
+		return false
+	var world_item := component.get_target() as WorldItem
+	if world_item == null or not world_item.can_pick_up or not world_item.can_be_removed():
+		return false
+	var instance := world_item.get_item_instance()
+	if not _is_equippable(instance):
+		return false
+	var context := _make_context()
+	if context == null:
+		return false
+	var picked_up := false
+	for action in component.get_available_interactions(context):
+		if action is PickUpInteraction:
+			_execute_action(component, action)
+			picked_up = inventory_component.inventory.items.has(instance)
+			break
+	if not picked_up:
+		return false
+	var slot := equipment_component.get_deployed_slot()
+	equipment_component.unequip(slot)
+	if equipment_component.equip(instance, slot):
+		equipment_component.deploy(slot)
+		if equipment_component.is_stowed() and not equipment_component.has_any_stow_request():
+			equipment_component.set_stowed(false)
+	return true
 
 func _is_player_climbing() -> bool:
 	return player != null and player.has_method("is_climbing") and bool(player.call("is_climbing"))
@@ -435,6 +480,8 @@ func get_interaction_prompt_text() -> String:
 		prompts.append(z_prompt)
 	if not e_prompt.is_empty():
 		prompts.append(e_prompt)
+	if item != null and _is_equippable(item.get_item_instance()):
+		prompts.append(_format_prompt_segment(Localization.t(&"interaction.prompt.hold_equip", "Hold to equip"), interact_action))
 	return ", ".join(prompts)
 
 func _format_prompt_segment(verb: String, action: StringName) -> String:

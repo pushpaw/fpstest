@@ -7,3 +7,4 @@
 script = ExtResource("2_4i3pl")
 id = &"default"
 collision_sound = ExtResource("1_m28d0")
+collects_footnotes = true

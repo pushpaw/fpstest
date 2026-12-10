@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://dulq371clhnjx"]
 
 [ext_resource type="Script" uid="uid://dnpcmwqqnqb0l" path="res://medium/medium_emitter.gd" id="1_uh7h3"]
+[ext_resource type="Script" uid="uid://bwjfrg12d1cat" path="res://items/torch/torch_flicker.gd" id="2_gtbt4"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4uf1x"]
 albedo_color = Color(0.36, 0.22, 0.1, 1)
@@ -39,8 +40,10 @@ heat_rate = 4.0
 
 [node name="Light" type="OmniLight3D" parent="." unique_id=1076497532 groups=["illumination_lights"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
-light_color = Color(1, 0.85, 0.55, 1)
+light_color = Color(1, 0.52, 0.17, 1)
 light_energy = 2.0
 shadow_enabled = true
 shadow_bias = 0.05
+shadow_blur = 4.0
 omni_range = 6.0
+script = ExtResource("2_gtbt4")

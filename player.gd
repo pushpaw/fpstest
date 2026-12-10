@@ -56,6 +56,17 @@ var _in_water: bool = false
 var _water_top_y: float = 0.0
 var _is_swimming: bool = false
 var _is_submerged: bool = false
+
+const WET_HALF_LIFE_SECONDS := 45.0
+const WET_EPSILON := 0.02
+
+var _wet_feet_level: float = 0.0
+var _wet_body_level: float = 0.0
+var _mud_feet_level: float = 0.0
+var _blood_feet_level: float = 0.0
+var _wet_time: float = -1.0
+var _mud_time: float = -1.0
+var _blood_time: float = -1.0
 var _swim_stow_active: bool = false
 var _shape: CylinderShape3D
 var _player_body: Node3D
@@ -319,6 +330,7 @@ func _physics_process(delta: float) -> void:
 		_update_camera_keep_out()
 		return
 	_update_water_state()
+	_update_wetness(delta)
 	if is_climbing():
 		_update_climbing(delta)
 		return
@@ -424,6 +436,97 @@ func is_in_water() -> bool:
 	return _in_water
 
 
+func is_wet_feet() -> bool:
+	return _wet_feet_level > WET_EPSILON
+
+
+func is_body_wet() -> bool:
+	return _wet_body_level > WET_EPSILON
+
+
+func get_wet_feet_level() -> float:
+	return _wet_feet_level
+
+
+func get_body_wetness_level() -> float:
+	return _wet_body_level
+
+
+func is_muddy_feet() -> bool:
+	return _mud_feet_level > WET_EPSILON
+
+
+func is_bloody_feet() -> bool:
+	return _blood_feet_level > WET_EPSILON
+
+
+func get_mud_feet_level() -> float:
+	return _mud_feet_level
+
+
+func get_blood_feet_level() -> float:
+	return _blood_feet_level
+
+
+## Blood pools are not implemented yet; future blood volumes will call this.
+func contaminate_blood_feet(amount: float) -> void:
+	_blood_feet_level = clampf(amount, 0.0, 1.0)
+	_blood_time = Time.get_ticks_msec() / 1000.0
+
+
+## The last-acquired active contaminant dominates print color; all three
+## levels decay independently underneath (water washes mud/blood off).
+func get_foot_contamination() -> Dictionary:
+	var best_kind := &""
+	var best_level := 0.0
+	var best_time := -1.0
+	if _wet_feet_level > WET_EPSILON and _wet_time > best_time:
+		best_kind = &"water"
+		best_level = _wet_feet_level
+		best_time = _wet_time
+	if _mud_feet_level > WET_EPSILON and _mud_time > best_time:
+		best_kind = &"mud"
+		best_level = _mud_feet_level
+		best_time = _mud_time
+	if _blood_feet_level > WET_EPSILON and _blood_time > best_time:
+		best_kind = &"blood"
+		best_level = _blood_feet_level
+		best_time = _blood_time
+	return {"kind": best_kind, "level": best_level}
+
+
+func _update_wetness(delta: float) -> void:
+	var factor := exp(-delta * log(2.0) / WET_HALF_LIFE_SECONDS)
+	if not _in_water:
+		_wet_feet_level *= factor
+		if _wet_feet_level <= WET_EPSILON:
+			_wet_feet_level = 0.0
+	if not _is_submerged and not _is_swimming:
+		_wet_body_level *= factor
+		if _wet_body_level <= WET_EPSILON:
+			_wet_body_level = 0.0
+	_mud_feet_level *= factor
+	_blood_feet_level *= factor
+	if is_on_floor() and not _in_water:
+		var space := get_world_3d().direct_space_state
+		var from := global_position + Vector3.UP * 1.0
+		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0)
+		query.collision_mask = 1
+		query.collide_with_areas = false
+		query.collide_with_bodies = true
+		query.exclude = [get_rid()]
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			var ground_mat := WorldMaterials.query(hit.get("collider") as Node)
+			if ground_mat != null and ground_mat.id == &"mud":
+				_mud_feet_level = minf(1.0, _mud_feet_level + delta * 0.67)
+				_mud_time = Time.get_ticks_msec() / 1000.0
+	if _mud_feet_level <= WET_EPSILON and _mud_time < Time.get_ticks_msec() / 1000.0 - delta:
+		_mud_feet_level = 0.0
+	if _blood_feet_level <= WET_EPSILON:
+		_blood_feet_level = 0.0
+
+
 func _update_water_state() -> void:
 	var feet := global_position - Vector3.UP * standing_eye_height
 	var water := WorldMaterials.query_water_body_at(get_world_3d().direct_space_state, feet)
@@ -433,6 +536,12 @@ func _update_water_state() -> void:
 		var cam_y := camera.global_position.y
 		_is_submerged = cam_y < _water_top_y
 		_is_swimming = absf(cam_y - _water_top_y) <= 0.3
+		_wet_feet_level = 1.0
+		_wet_time = Time.get_ticks_msec() / 1000.0
+		_mud_feet_level = 0.0
+		_blood_feet_level = 0.0
+		if _is_submerged or _is_swimming:
+			_wet_body_level = 1.0
 	else:
 		_is_swimming = false
 		_is_submerged = false

@@ -18,6 +18,7 @@ var _current: AIBehavior
 var _decision_timer: float = 0.0
 var _smell_timer: float = 0.0
 var _smell_cooldown: float = 0.0
+var _footprint_cooldown: float = 0.0
 var _desired_target: Vector3
 var _desired_speed_scale: float = 1.0
 var _moving: bool = false
@@ -99,9 +100,11 @@ func _physics_process(delta: float) -> void:
 	_check_alert_timeout()
 	_smell_timer -= delta
 	_smell_cooldown -= delta
+	_footprint_cooldown -= delta
 	if _smell_timer <= 0.0:
 		_smell_timer = 0.5
 		_poll_smell()
+		_poll_footprints()
 	_decision_timer -= delta
 	if _decision_timer <= 0.0:
 		_decision_timer = maxf(_profile.decision_interval, 0.05)
@@ -797,6 +800,60 @@ func _poll_smell() -> void:
 	if _memory != null:
 		_memory.remember({"type": "sound", "source_id": player.get_instance_id(), "sound_id": "scent_player", "position": best_pos, "strength": best_conc, "time": now()}, now())
 	move_to(player.global_position)
+
+
+func _poll_footprints() -> void:
+	if _footprint_cooldown > 0.0 or _body == null or not is_instance_valid(_body):
+		return
+	var best_pos := Vector3.ZERO
+	var best_interest := 0.0
+	var best_owner: Node3D = null
+	var best_contaminant := &""
+	var now_wall := Time.get_ticks_msec() / 1000.0
+	var sources: Array = []
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player != null:
+		sources.append(player)
+	for node in get_tree().get_nodes_in_group("entities"):
+		if node != _body:
+			sources.append(node)
+	for source in sources:
+		var feet := (source as Node).get_node_or_null("Footsteps") as FootstepComponent
+		if feet == null:
+			continue
+		for rec in feet.get_footprint_records():
+			var record := rec as Dictionary
+			if not bool(record.get("visible", false)):
+				continue
+			var pos_v: Vector3 = record.get("pos", Vector3.ZERO)
+			var dist := _body.global_position.distance_to(pos_v)
+			if dist > 18.0:
+				continue
+			var age := maxf(now_wall - float(record.get("time", now_wall)), 0.0)
+			var kind := StringName(str(record.get("contaminant", "")))
+			var base := 0.15
+			match kind:
+				&"blood":
+					base = 1.0
+				&"mud":
+					base = 0.6
+				&"water":
+					base = 0.35
+			var interest := base * exp(-age / 90.0) * (1.0 - 0.5 * dist / 18.0)
+			if interest > best_interest:
+				best_interest = interest
+				best_pos = pos_v
+				best_owner = source as Node3D
+				best_contaminant = kind
+	if best_interest < 0.3 or best_owner == null:
+		return
+	_footprint_cooldown = 2.0
+	var distance := _body.global_position.distance_to(best_pos)
+	if _novelty != null:
+		_novelty.observe_sound_source(best_owner.get_instance_id(), "footprints_%s" % String(best_contaminant), [&"footprints", best_contaminant], best_pos, distance, now(), "footprints")
+	if _memory != null:
+		_memory.remember({"type": "footprints", "source_id": best_owner.get_instance_id(), "contaminant": String(best_contaminant), "position": best_pos, "strength": best_interest, "time": now()}, now())
+	move_to(best_pos)
 
 func _on_target_seen(target: Node3D, distance: float) -> void:
 	if _novelty == null or target == null or not is_instance_valid(target):
