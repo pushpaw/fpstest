@@ -53,6 +53,9 @@ void MediumSolver::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_volume_texture_data", "box_min", "box_size", "resolution"), &MediumSolver::get_volume_texture_data);
 	ClassDB::bind_method(D_METHOD("set_sun_direction", "dir"), &MediumSolver::set_sun_direction);
 	ClassDB::bind_method(D_METHOD("set_volume_omnis", "pos", "color", "range"), &MediumSolver::set_volume_omnis);
+	ClassDB::bind_method(D_METHOD("add_fuel", "pos", "amount", "radius"), &MediumSolver::add_fuel);
+	ClassDB::bind_method(D_METHOD("ignite_at", "pos", "radius", "strength"), &MediumSolver::ignite_at);
+	ClassDB::bind_method(D_METHOD("get_active_fires"), &MediumSolver::get_active_fires);
 }
 
 bool MediumSolver::_in_domain(const IVec &c) const {
@@ -625,6 +628,7 @@ bool MediumSolver::_update_chunk(Chunk *chunk, double dt, const Vector3 &wind) {
 		for (const std::string &id : ids) {
 			_update_channel(chunk, id, id == "__heat", min_c, max_c, sub_dt);
 		}
+		_update_fire(chunk, sub_dt);
 	}
 	IVec new_min{16, 16, 16};
 	IVec new_max{-1, -1, -1};
@@ -1143,6 +1147,13 @@ Dictionary MediumSolver::get_debug_stats() {
 	d["cells_active"] = (int64_t)_active.size() * 4096;
 	d["rasterize_calls"] = _rasterize_calls;
 	d["rasterize_avg_ms"] = _rasterize_ms_total / (double)std::max<int64_t>(_rasterize_calls, 1);
+	int64_t fire_cells = 0;
+	for (Chunk *c : _active) {
+		if (c->has_fire) {
+			fire_cells += c->fire_cells;
+		}
+	}
+	d["fire_cells"] = fire_cells;
 	return d;
 }
 
@@ -1206,6 +1217,10 @@ Array MediumSolver::serialize_chunks() {
 		rec["vel_x"] = quantize_offset_array(chunk->vel_x, 10.0);
 		rec["vel_y"] = quantize_offset_array(chunk->vel_y, 10.0);
 		rec["vel_z"] = quantize_offset_array(chunk->vel_z, 10.0);
+		if (chunk->has_fire) {
+			rec["fuel"] = quantize_array(chunk->fuel, 4.0);
+			rec["burn"] = quantize_array(chunk->burn, 3.0);
+		}
 		result.append(rec);
 	}
 	return result;
@@ -1233,6 +1248,14 @@ void MediumSolver::apply_chunks(const Array &p_chunks) {
 			String key = static_cast<String>(mats.keys()[k]);
 			chunk->cells[to_std(key)] = dequantize_array(static_cast<PackedByteArray>(mats[key]), 25.0);
 		}
+		if (rec.has("fuel")) {
+			chunk->fuel = dequantize_array(static_cast<PackedByteArray>(rec["fuel"]), 4.0);
+			chunk->has_fire = true;
+		}
+		if (rec.has("burn")) {
+			chunk->burn = dequantize_array(static_cast<PackedByteArray>(rec["burn"]), 3.0);
+			chunk->has_fire = true;
+		}
 		chunk->dirty_min = IVec{16, 16, 16};
 		chunk->dirty_max = IVec{-1, -1, -1};
 		for (int cz = 0; cz < 16; cz++) {
@@ -1243,6 +1266,12 @@ void MediumSolver::apply_chunks(const Array &p_chunks) {
 						continue;
 					}
 					bool any = chunk->heat[(size_t)idx] > 0.05f;
+					if (!any && chunk->has_fire) {
+						any = chunk->burn[(size_t)idx] > 0.02f || chunk->fuel[(size_t)idx] > 0.25f;
+					}
+				if (!any && chunk->has_fire) {
+					any = chunk->burn[(size_t)idx] > 0.02f || chunk->fuel[(size_t)idx] > 0.25f;
+				}
 					if (!any) {
 						for (auto &kv : chunk->cells) {
 							if (kv.second[(size_t)idx] > (kv.first.rfind("scent_", 0) == 0 ? 0.15f : 0.004f)) {
@@ -1259,6 +1288,202 @@ void MediumSolver::apply_chunks(const Array &p_chunks) {
 		}
 		chunk->last_update = _time;
 	}
+}
+
+void MediumSolver::add_fuel(const Vector3 &p_pos, double p_amount, double p_radius) {
+	if (p_amount == 0.0) {
+		return;
+	}
+	IVec center = _cell_coord(p_pos);
+	int rad = (int)std::ceil(std::max(p_radius, CELL_SIZE) / CELL_SIZE);
+	for (int cz = center.z - rad; cz <= center.z + rad; cz++) {
+		for (int cy = center.y - rad; cy <= center.y + rad; cy++) {
+			for (int cx = center.x - rad; cx <= center.x + rad; cx++) {
+				IVec cell{cx, cy, cz};
+				Vector3 c = _cell_center(cell);
+				double dist = c.distance_to(p_pos);
+				if (dist >= p_radius) {
+					continue;
+				}
+				double t = dist / std::max(p_radius, 0.001);
+				double falloff = 1.0 - smoothstep(0.55, 1.0, t);
+				if (falloff <= 0.0) {
+					continue;
+				}
+				Chunk *chunk = _get_chunk(_chunk_of_cell(cell), true);
+				if (chunk == nullptr) {
+					continue;
+				}
+				IVec local = cell - chunk->coord * CHUNK_CELLS;
+				int idx = _idx(local);
+				if (chunk->solid[(size_t)idx] != 0) {
+					continue;
+				}
+				double nv = (double)chunk->fuel[(size_t)idx] + p_amount * falloff;
+				chunk->fuel[(size_t)idx] = (float)clampd(nv, 0.0, 4.0);
+				if (chunk->fuel[(size_t)idx] > 0.001f) {
+					chunk->has_fire = true;
+				}
+				chunk->expand_dirty(local);
+				chunk->last_injected = _time;
+			}
+		}
+	}
+}
+
+void MediumSolver::ignite_at(const Vector3 &p_pos, double p_radius, double p_strength) {
+	IVec center = _cell_coord(p_pos);
+	int rad = (int)std::ceil(std::max(p_radius, CELL_SIZE) / CELL_SIZE);
+	for (int cz = center.z - rad; cz <= center.z + rad; cz++) {
+		for (int cy = center.y - rad; cy <= center.y + rad; cy++) {
+			for (int cx = center.x - rad; cx <= center.x + rad; cx++) {
+				IVec cell{cx, cy, cz};
+				Vector3 c = _cell_center(cell);
+				double dist = c.distance_to(p_pos);
+				if (dist >= p_radius) {
+					continue;
+				}
+				Chunk *chunk = _get_chunk(_chunk_of_cell(cell), false);
+				if (chunk == nullptr || !chunk->has_fire) {
+					continue;
+				}
+				IVec local = cell - chunk->coord * CHUNK_CELLS;
+				int idx = _idx(local);
+				double f = (double)chunk->fuel[(size_t)idx];
+				if (f <= FIRE_IGNITE_FUEL) {
+					continue;
+				}
+				double t = dist / std::max(p_radius, 0.001);
+				double falloff = 1.0 - smoothstep(0.55, 1.0, t);
+				double want = p_strength * falloff * clampd(f * 1.5, 0.3, 1.5);
+				if (want > (double)chunk->burn[(size_t)idx]) {
+					chunk->burn[(size_t)idx] = (float)clampd(want, 0.0, 3.0);
+				}
+				chunk->expand_dirty(local);
+				chunk->last_injected = _time;
+			}
+		}
+	}
+}
+
+Array MediumSolver::get_active_fires() {
+	PackedVector3Array positions;
+	PackedFloat32Array intensities;
+	for (Chunk *chunk : _active) {
+		if (!chunk->has_fire) {
+			continue;
+		}
+		for (int cz = 0; cz < 16; cz++) {
+			for (int cy = 0; cy < 16; cy++) {
+				for (int cx = 0; cx < 16; cx++) {
+					int idx = _idx(IVec{cx, cy, cz});
+					float b = chunk->burn[(size_t)idx];
+					if (b <= 0.04f) {
+						continue;
+					}
+					IVec global = chunk->coord * CHUNK_CELLS + IVec{cx, cy, cz};
+					positions.append(_cell_center(global));
+					intensities.append(b);
+					if (positions.size() >= 8192) {
+						Array result;
+						result.append(positions);
+						result.append(intensities);
+						return result;
+					}
+				}
+			}
+		}
+	}
+	Array result;
+	result.append(positions);
+	result.append(intensities);
+	return result;
+}
+
+void MediumSolver::_update_fire(Chunk *chunk, double dt) {
+	if (!chunk->has_fire) {
+		return;
+	}
+	_ensure_material("smoke_direct");
+	std::vector<float> &smoke_arr = chunk->cells["smoke_direct"];
+	if (smoke_arr.empty()) {
+		smoke_arr.assign(4096, 0.0f);
+	}
+	auto fuel_at = [&](const IVec &gc) -> float {
+		Chunk *c = _get_chunk(_chunk_of_cell(gc), false);
+		if (c == nullptr || c->fuel.empty()) {
+			return 0.0f;
+		}
+		IVec l = gc - c->coord * CHUNK_CELLS;
+		return c->fuel[(size_t)_idx(l)];
+	};
+	auto burn_at = [&](const IVec &gc) -> float {
+		Chunk *c = _get_chunk(_chunk_of_cell(gc), false);
+		if (c == nullptr || c->burn.empty()) {
+			return 0.0f;
+		}
+		IVec l = gc - c->coord * CHUNK_CELLS;
+		return c->burn[(size_t)_idx(l)];
+	};
+	static const IVec DIRS[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+	int fire_count = 0;
+	bool any_next = false;
+	for (int cz = 0; cz < 16; cz++) {
+		for (int cy = 0; cy < 16; cy++) {
+			for (int cx = 0; cx < 16; cx++) {
+				int idx = _idx(IVec{cx, cy, cz});
+				float f = chunk->fuel[(size_t)idx];
+				float b = chunk->burn[(size_t)idx];
+				if (f <= 0.001f && b <= 0.001f) {
+					chunk->fuel_next[(size_t)idx] = 0.0f;
+					chunk->burn_next[(size_t)idx] = 0.0f;
+					continue;
+				}
+				IVec gc = chunk->coord * CHUNK_CELLS + IVec{cx, cy, cz};
+				float heat = chunk->heat[(size_t)idx];
+				if (b < 0.05f && f > FIRE_IGNITE_FUEL && heat > FIRE_IGNITE_HEAT) {
+					b = 0.25f;
+				}
+				double nb = 0.0;
+				for (const IVec &d : DIRS) {
+					nb += (double)burn_at(gc + d);
+				}
+				nb /= 6.0;
+				double fuel_factor = clampd((double)f * 1.5, 0.0, 1.5);
+				double grow = 0.0;
+				if (f > 0.12f) {
+					grow = dt * FIRE_GROWTH * fuel_factor * (nb > 0.01 ? nb : (heat > FIRE_IGNITE_HEAT ? 0.4 : 0.0));
+				}
+				double next_f = (double)f - dt * (double)b * FIRE_CONSUME;
+				if (b < 0.05f) {
+					next_f *= 1.0 - 0.02 * dt;
+				}
+				next_f = std::max(next_f, 0.0);
+				double next_b = (double)b + grow;
+				if (next_f <= 0.12) {
+					next_b -= dt * 2.0;
+				} else {
+					next_b -= dt * 0.3 * (1.0 - clampd(nb, 0.0, 1.0));
+				}
+				next_b = clampd(next_b, 0.0, 3.0);
+				chunk->fuel_next[(size_t)idx] = (float)next_f;
+				chunk->burn_next[(size_t)idx] = (float)next_b;
+				if (next_f > 0.25 || next_b > 0.02) {
+					any_next = true;
+				}
+				if (next_b > 0.04) {
+					fire_count++;
+					chunk->heat[(size_t)idx] += (float)(dt * next_b * FIRE_HEAT_RATE);
+					smoke_arr[(size_t)idx] += (float)(dt * next_b * FIRE_SMOKE_RATE);
+					chunk->expand_dirty(IVec{cx, cy, cz});
+				}
+			}
+		}
+	}
+	chunk->fuel.swap(chunk->fuel_next);
+	chunk->burn.swap(chunk->burn_next);
+	chunk->fire_cells = fire_count;
+	chunk->has_fire = any_next;
 }
 
 IVec MediumSolver::_cell_coord(const Vector3 &pos) {

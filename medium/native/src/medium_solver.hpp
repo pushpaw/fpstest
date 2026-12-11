@@ -47,6 +47,9 @@ public:
 	Array get_volume_texture_data(const Vector3 &p_box_min, const Vector3 &p_box_size, int64_t p_resolution);
 	void set_sun_direction(const Vector3 &p_dir);
 	void set_volume_omnis(const PackedVector3Array &p_pos, const PackedVector3Array &p_color, const PackedFloat32Array &p_range);
+	void add_fuel(const Vector3 &p_pos, double p_amount, double p_radius);
+	void ignite_at(const Vector3 &p_pos, double p_radius, double p_strength);
+	Array get_active_fires();
 
 protected:
 	static void _bind_methods();
@@ -83,6 +86,15 @@ private:
 		std::vector<float> vel_y;
 		std::vector<float> vel_z;
 		std::vector<uint8_t> solid;
+		// Ground/object fuel field: fuel amount + burn intensity per
+		// cell, simulated inside the chunk tick (spread/consume/smoke/
+		// heat injection all native-side; no per-flame nodes).
+		std::vector<float> fuel;
+		std::vector<float> burn;
+		std::vector<float> fuel_next;
+		std::vector<float> burn_next;
+		bool has_fire = false;
+		int fire_cells = 0;
 		IVec dirty_min{16, 16, 16};
 		IVec dirty_max{-1, -1, -1};
 		double last_update = 0.0;
@@ -93,6 +105,10 @@ private:
 			vel_y.assign(4096, 0.0f);
 			vel_z.assign(4096, 0.0f);
 			solid.assign(4096, 0);
+			fuel.assign(4096, 0.0f);
+			burn.assign(4096, 0.0f);
+			fuel_next.assign(4096, 0.0f);
+			burn_next.assign(4096, 0.0f);
 		}
 		void expand_dirty(const IVec &l) {
 			dirty_min.x = std::min(dirty_min.x, l.x);
@@ -126,6 +142,13 @@ private:
 	static constexpr double BASE_DIFFUSION = 0.06;
 	static constexpr double VELOCITY_DRAG = 0.25;
 	static constexpr double MAX_SPEED = 8.0;
+	// Fire field tuning (fuel/burn per cell).
+	static constexpr double FIRE_GROWTH = 2.5;
+	static constexpr double FIRE_CONSUME = 0.5;
+	static constexpr double FIRE_HEAT_RATE = 6.0;
+	static constexpr double FIRE_SMOKE_RATE = 2.0;
+	static constexpr double FIRE_IGNITE_FUEL = 0.15;
+	static constexpr double FIRE_IGNITE_HEAT = 1.9;
 
 	std::unordered_map<std::string, MaterialParams> _materials;
 	std::vector<Particle> _particles;
@@ -167,6 +190,7 @@ private:
 	bool _update_chunk(Chunk *chunk, double dt, const Vector3 &wind);
 	void _update_velocity(Chunk *chunk, const IVec &min_c, const IVec &max_c, double dt, const Vector3 &wind);
 	void _update_channel(Chunk *chunk, const std::string &mat_id, bool is_heat, const IVec &min_c, const IVec &max_c, double dt);
+	void _update_fire(Chunk *chunk, double dt);
 	void _activate_border_neighbors(Chunk *chunk, const IVec &scalar_min, const IVec &scalar_max);
 	double _cell_value(const std::string &mat_id, const IVec &cell) const;
 	bool _is_solid_cell(const IVec &cell) const;

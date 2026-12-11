@@ -53,6 +53,9 @@ func _ready() -> void:
 	var volumetric := MediumVolumetricRenderer.new()
 	volumetric.name = "VolumetricRenderer"
 	add_child(volumetric)
+	var fire_renderer := MediumFireRenderer.new()
+	fire_renderer.name = "FireRenderer"
+	add_child(fire_renderer)
 
 
 func _on_scene_changed() -> void:
@@ -416,6 +419,29 @@ func get_volume_texture_data(box_min: Vector3, box_size: Vector3, resolution: in
 	return result if result is Array else [PackedByteArray(), PackedByteArray(), PackedByteArray()]
 
 
+## Fire field (native): ground fuel deposits, ignition, and the
+## active burning-cell list consumed by FireRenderer. Fuel splash
+## amounts mirror SurfaceLiquid mask concentrations (~0-1.5).
+func add_fuel(pos: Vector3, amount: float, radius: float) -> void:
+	if _solver != null and amount != 0.0:
+		# Medium cells are 0.25 m: a mask splat radius (0.05-0.07 m) can
+		# miss every cell center, so widen the deposit to guarantee the
+		# nearest cell receives it.
+		_solver.call("add_fuel", pos, amount, maxf(radius, 0.28))
+
+
+func ignite_at(pos: Vector3, radius: float, strength: float) -> void:
+	if _solver != null:
+		_solver.call("ignite_at", pos, radius, strength)
+
+
+func get_active_fires() -> Array:
+	if _solver == null:
+		return [[], []]
+	var result: Variant = _solver.call("get_active_fires")
+	return result if result is Array and result.size() >= 2 else [[], []]
+
+
 func set_volume_sun(dir: Vector3) -> void:
 	if _solver != null:
 		_solver.call("set_sun_direction", dir)
@@ -481,14 +507,19 @@ func get_save_data() -> Dictionary:
 				var rec_mats: Dictionary = rec.get("materials", {})
 				for id in rec_mats.keys():
 					mats[str(id)] = Marshalls.raw_to_base64(rec_mats[id])
-				chunk_records.append({
+				var out_rec := {
 					"coord": rec.get("coord", [0, 0, 0]),
 					"materials": mats,
 					"heat": Marshalls.raw_to_base64(rec.get("heat", PackedByteArray())),
 					"vel_x": Marshalls.raw_to_base64(rec.get("vel_x", PackedByteArray())),
 					"vel_y": Marshalls.raw_to_base64(rec.get("vel_y", PackedByteArray())),
 					"vel_z": Marshalls.raw_to_base64(rec.get("vel_z", PackedByteArray())),
-				})
+				}
+				if rec.has("fuel"):
+					out_rec["fuel"] = Marshalls.raw_to_base64(rec.get("fuel", PackedByteArray()))
+				if rec.has("burn"):
+					out_rec["burn"] = Marshalls.raw_to_base64(rec.get("burn", PackedByteArray()))
+				chunk_records.append(out_rec)
 	var mat_records: Array = []
 	for id in _materials.keys():
 		var m := get_material(id)
@@ -548,12 +579,17 @@ func apply_save_data(data: Dictionary) -> void:
 		var rec_mats: Dictionary = rec.get("materials", {})
 		for id in rec_mats.keys():
 			mats[id] = Marshalls.base64_to_raw(str(rec_mats[id]))
-		decoded.append({
+		var out_rec := {
 			"coord": rec.get("coord", [0, 0, 0]),
 			"materials": mats,
 			"heat": Marshalls.base64_to_raw(str(rec.get("heat", ""))),
 			"vel_x": Marshalls.base64_to_raw(str(rec.get("vel_x", ""))),
 			"vel_y": Marshalls.base64_to_raw(str(rec.get("vel_y", ""))),
 			"vel_z": Marshalls.base64_to_raw(str(rec.get("vel_z", ""))),
-		})
+		}
+		if str(rec.get("fuel", "")) != "":
+			out_rec["fuel"] = Marshalls.base64_to_raw(str(rec.get("fuel", "")))
+		if str(rec.get("burn", "")) != "":
+			out_rec["burn"] = Marshalls.base64_to_raw(str(rec.get("burn", "")))
+		decoded.append(out_rec)
 	_solver.call("apply_chunks", decoded)

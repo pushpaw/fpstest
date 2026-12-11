@@ -228,6 +228,11 @@ func _update_spitting(delta: float) -> void:
 
 
 func _try_ignite_at(point: Vector3) -> void:
+	# Ground fuel field (native fire system): embers also ignite
+	# deposited fuel cells directly, independent of puddle actors.
+	var field := get_node_or_null("/root/MediumField")
+	if field != null and field.has_method("ignite_at"):
+		field.call("ignite_at", point, 0.6, 1.0)
 	var best: CombustibleComponent = null
 	var best_dist := INF
 	for node in get_tree().get_nodes_in_group("combustibles"):

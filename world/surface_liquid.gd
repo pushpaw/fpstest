@@ -95,6 +95,14 @@ func add_splat(pos: Vector3, channel: int, amount: float, radius: float) -> bool
 	var vol: Dictionary = _volumes[id]
 	vol["dirty"] = true
 	_volumes[id] = vol
+	# Bridge fuel/water into the medium fire field: fuel deposits feed
+	# burnable cells, water deposits douse them. Negative fuel splats
+	# (legacy puddle evaporation) remove fuel symmetrically.
+	if channel == CHANNEL_FUEL or channel == CHANNEL_WATER:
+		var field := get_node_or_null("/root/MediumField")
+		if field != null and field.has_method("add_fuel"):
+			var bridge_amount := amount if channel == CHANNEL_FUEL else -amount * 0.5
+			field.call("add_fuel", pos, bridge_amount, radius)
 	return true
 
 

@@ -98,9 +98,6 @@ func _ready() -> void:
 	if drop_sound == null:
 		drop_sound = DEFAULT_DROP_SOUND
 	_ensure_action(stow_action, KEY_F)
-	var drips := get_tree().root.get_node_or_null("DripDecals")
-	if drips != null and drips.has_signal("landed"):
-		drips.connect("landed", _on_droplet_landed)
 
 func _physics_process(delta: float) -> void:
 	_update_rotation_lock()
@@ -245,14 +242,11 @@ func _try_hold_equip() -> bool:
 ## Continuous pour stream: ballistic fuel droplets from the can
 ## spout to the aim point, ~50% more volume/sec than the old
 ## tick-grow-circle pour (0.5 units per 0.22 s). Landings splat the
-## fuel mask channel and deposit into small burnable puddles along
-## the trail (see _on_droplet_landed).
+## fuel mask channel, which the SurfaceLiquid bridge mirrors into
+## the native fire field as burnable trail fuel.
 const POUR_STREAM_DROPLETS_PER_SECOND := 40.0
 const POUR_STREAM_SPLAT_AMOUNT := 0.35
 const POUR_STREAM_SPLAT_RADIUS := 0.07
-const POUR_DEPOSIT_AMOUNT := 0.085
-const POUR_DEPOSIT_MERGE_DIST := 0.22
-const FUEL_LIQUID := preload("res://world/liquids/fuel.tres")
 const CHANNEL_FUEL := 0
 
 
@@ -408,24 +402,58 @@ func _fire_tinderbox() -> void:
 ## camera like the held jerrycan) to the current aim ground point,
 ## with slight velocity jitter so the stream reads as liquid, not a
 ## laser. Flight time scales with distance for a pouring arc.
+## RIDs of the player CharacterBody plus every collision body under
+## it (body visual, keep-out, etc.), cached after first resolve.
+var _player_exclude_rids: Array[RID] = []
+
+
+func _player_collision_rids() -> Array[RID]:
+	if not _player_exclude_rids.is_empty() or player == null:
+		return _player_exclude_rids
+	_player_exclude_rids.append(player.get_rid())
+	for node in player.find_children("*", "CollisionObject3D", true, false):
+		var body := node as CollisionObject3D
+		if body != null:
+			_player_exclude_rids.append(body.get_rid())
+	return _player_exclude_rids
+
+
 func _spawn_stream_droplet() -> void:
 	if camera == null or player == null:
 		return
 	var system := get_tree().root.get_node_or_null("DripDecals")
 	if system == null:
 		return
-	var from := camera.global_position
-	var to := from + -camera.global_transform.basis.z * 5.0
+	var forward := -camera.global_transform.basis.z.normalized()
+	# Start the aim ray at the spout, outside the body/viewmodel: from
+	# the camera center it can graze nearby collision and report a
+	# bogus floor inches from the player. Exclude every player-owned
+	# collision body, not just the CharacterBody.
+	var spout := camera.global_position + camera.global_transform.basis * Vector3(0.18, -0.32, -0.45)
+	var from := spout
+	var to := from + forward * 6.0
 	var query := PhysicsRayQueryParameters3D.create(from, to)
 	query.collision_mask = 1
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
-	query.exclude = [player.get_rid()]
+	query.exclude = _player_collision_rids()
 	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	var hit_pos: Vector3
 	if hit.is_empty():
-		return
-	var hit_pos: Vector3 = hit.get("position", to)
-	var spout := camera.global_position + camera.global_transform.basis * Vector3(0.18, -0.32, -0.45)
+		# No surface within reach (aiming far/level): target a point
+		# ahead and find its floor height with a downward cast.
+		hit_pos = from + forward * 4.0
+		var down := PhysicsRayQueryParameters3D.create(
+			hit_pos + Vector3.UP * 2.0, hit_pos + Vector3.DOWN * 4.0)
+		down.collision_mask = 1
+		down.collide_with_areas = false
+		down.collide_with_bodies = true
+		down.exclude = _player_collision_rids()
+		var ground := camera.get_world_3d().direct_space_state.intersect_ray(down)
+		if not ground.is_empty():
+			hit_pos.y = (ground.get("position", hit_pos) as Vector3).y
+	else:
+		hit_pos = hit.get("position", to)
 	var dist := spout.distance_to(hit_pos)
 	var flight := clampf(dist / 7.0, 0.20, 0.50)
 	var vel := (hit_pos - spout) / flight + Vector3.UP * (0.5 * 9.8 * flight)
@@ -433,26 +461,6 @@ func _spawn_stream_droplet() -> void:
 	system.call("spawn_droplet", spout, vel, CHANNEL_FUEL, POUR_STREAM_SPLAT_AMOUNT, POUR_STREAM_SPLAT_RADIUS, hit_pos.y)
 
 
-## Fuel droplet landed: deposit into the nearest small trail puddle
-## (creating one if needed). Deposits stay small (merge radius
-## 0.22 m); the elongated trail comes from deposits laid along the
-## stream path, and each deposit is a normal fuel CombustibleComponent
-## so fire chain-ignites along the trail and evaporation/char burn
-## down per deposit as before.
-func _on_droplet_landed(pos: Vector3, channel: int) -> void:
-	if channel != CHANNEL_FUEL:
-		return
-	for node in get_tree().get_nodes_in_group("puddles"):
-		var existing := node as Puddle
-		if existing != null and existing.liquid == FUEL_LIQUID and existing.global_position.distance_to(pos) < POUR_DEPOSIT_MERGE_DIST:
-			existing.add_liquid(POUR_DEPOSIT_AMOUNT)
-			return
-	var puddle := Puddle.new()
-	puddle.liquid = FUEL_LIQUID
-	puddle.radius = Puddle.START_RADIUS
-	get_tree().current_scene.add_child(puddle)
-	puddle.global_position = pos + Vector3.UP * 0.01
-	puddle.align_to_surface(Vector3.UP, player.rotation.y + PI if player != null else 0.0)
 
 
 func _is_player_climbing() -> bool:

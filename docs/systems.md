@@ -716,11 +716,17 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   entity attach to it. Fuel is poured by holding LMB with the jerrycan
   equipped: a continuous ballistic stream of droplets arcs from the can
   spout to the aim point (~50% faster flow than the old tick-grown
-  circle), splatting the fuel mask where droplets land and depositing
-  into small burnable puddles along the trail (merge radius 0.22 m, so a
-  swept pour lays an elongated trail, not a growing disc); deposits
-  chain-ignite along the trail and burn down/evaporate/char per deposit
-  as before (iridescent procedural decal texture); standing in a water puddle refreshes wet feet
+  circle), splatting the fuel mask where droplets land; the mask bridge
+  mirrors fuel (and water dousing) into the native fire field. The
+  field (`MediumSolver` fuel/burn per cell, ticked natively: spread by
+  neighbor intensity and grid heat, consumes fuel, injects heat +
+  `smoke_direct` in-cell) burns trails as a traveling front — no
+  per-deposit puddle actors. `MediumFireRenderer` draws it as one
+  MultiMesh of shader-animated billboards plus ≤8 pooled clustered
+  shadowless lights. Embers ignite field cells directly; object
+  combustibles still burn per-component and heat the grid, which can
+  ignite nearby field fuel. Fuel/burn serialize per chunk in saves.
+  Standing in a water puddle refreshes wet feet
   and a blood puddle contaminates the feet with blood. Burn state and
   puddles (liquid id, radius, transform) serialize in saves.
 - Door locking/unlocking is through inventory item Use, not the hold-E menu.
