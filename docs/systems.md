@@ -718,7 +718,8 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   spout to the aim point (~50% faster flow than the old tick-grown
   circle), splatting the fuel mask where droplets land; the mask bridge
   mirrors fuel (and water dousing) into the native fire field. The
-  field (`MediumSolver` fuel/burn per cell, ticked natively: spread by
+  field (`MediumSolver` fuel/burn per cell, fire chunks ticked every
+  physics tick decoupled from the gas scheduler: spread by
   neighbor intensity and grid heat, consumes fuel, injects heat +
   `smoke_direct` in-cell) burns trails as a traveling front — no
   per-deposit puddle actors. `MediumFireRenderer` draws it as one

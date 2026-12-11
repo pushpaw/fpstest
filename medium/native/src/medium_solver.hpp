@@ -143,9 +143,9 @@ private:
 	static constexpr double VELOCITY_DRAG = 0.25;
 	static constexpr double MAX_SPEED = 8.0;
 	// Fire field tuning (fuel/burn per cell).
-	static constexpr double FIRE_GROWTH = 2.5;
-	static constexpr double FIRE_CONSUME = 0.5;
-	static constexpr double FIRE_HEAT_RATE = 6.0;
+	static constexpr double FIRE_GROWTH = 4.2;
+	static constexpr double FIRE_CONSUME = 0.6;
+	static constexpr double FIRE_HEAT_RATE = 9.0;
 	static constexpr double FIRE_SMOKE_RATE = 2.0;
 	static constexpr double FIRE_IGNITE_FUEL = 0.15;
 	static constexpr double FIRE_IGNITE_HEAT = 1.9;

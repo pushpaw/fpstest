@@ -14,7 +14,7 @@ const CHANNEL_GENERIC := 3
 ## Concentration -> texture byte scale for rendering/snapshots.
 const TEXTURE_SCALE := 128.0
 ## Per-channel evaporation rates (1/s exponential decay).
-var EVAP_RATES := PackedFloat32Array([0.008, 0.02, 0.0015, 0.0005])
+var EVAP_RATES := PackedFloat32Array([0.003, 0.02, 0.0015, 0.0005])
 const DIFFUSION := 1.4
 const TICK_INTERVAL := 0.05
 const REBAKE_INTERVAL := 0.1

@@ -391,6 +391,14 @@ void MediumSolver::tick(double p_dt, const Array &p_injections, const Vector3 &p
 	for (Chunk *c : to_erase) {
 		_erase_chunk(c);
 	}
+	// Fire field ticks every physics tick for every fire chunk,
+	// decoupled from the gas chunk scheduler budget: front spread
+	// stays smooth and fast even when gas updates round-robin.
+	for (Chunk *c : _active) {
+		if (c->has_fire) {
+			_update_fire(c, p_dt);
+		}
+	}
 	double tick_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tick_start).count();
 	_tick_last_ms = tick_ms;
 	_tick_avg_ms = _tick_avg_ms * 0.9 + tick_ms * 0.1;
@@ -628,7 +636,6 @@ bool MediumSolver::_update_chunk(Chunk *chunk, double dt, const Vector3 &wind) {
 		for (const std::string &id : ids) {
 			_update_channel(chunk, id, id == "__heat", min_c, max_c, sub_dt);
 		}
-		_update_fire(chunk, sub_dt);
 	}
 	IVec new_min{16, 16, 16};
 	IVec new_max{-1, -1, -1};
@@ -1409,23 +1416,46 @@ void MediumSolver::_update_fire(Chunk *chunk, double dt) {
 	if (smoke_arr.empty()) {
 		smoke_arr.assign(4096, 0.0f);
 	}
-	auto fuel_at = [&](const IVec &gc) -> float {
-		Chunk *c = _get_chunk(_chunk_of_cell(gc), false);
-		if (c == nullptr || c->fuel.empty()) {
-			return 0.0f;
-		}
-		IVec l = gc - c->coord * CHUNK_CELLS;
-		return c->fuel[(size_t)_idx(l)];
-	};
+	// Prefetch neighbor chunks once; _update_fire runs every tick for
+	// fire chunks, so per-neighbor _get_chunk calls would dominate.
+	static const IVec DIRS[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+	Chunk *nb_chunks[6];
+	for (int i = 0; i < 6; i++) {
+		nb_chunks[i] = _get_chunk(chunk->coord + DIRS[i], false);
+	}
+	IVec origin_cell = chunk->coord * CHUNK_CELLS;
 	auto burn_at = [&](const IVec &gc) -> float {
-		Chunk *c = _get_chunk(_chunk_of_cell(gc), false);
-		if (c == nullptr || c->burn.empty()) {
-			return 0.0f;
+		IVec rel = gc - origin_cell;
+		Chunk *c = chunk;
+		IVec l = rel;
+		if (rel.x < 0 || rel.x > 15 || rel.y < 0 || rel.y > 15 || rel.z < 0 || rel.z > 15) {
+			int dir = -1;
+			if (rel.x < 0) {
+				dir = 1;
+				l.x = 15;
+			} else if (rel.x > 15) {
+				dir = 0;
+				l.x = 0;
+			} else if (rel.y < 0) {
+				dir = 3;
+				l.y = 15;
+			} else if (rel.y > 15) {
+				dir = 2;
+				l.y = 0;
+			} else if (rel.z < 0) {
+				dir = 5;
+				l.z = 15;
+			} else {
+				dir = 4;
+				l.z = 0;
+			}
+			c = nb_chunks[dir];
+			if (c == nullptr || c->burn.empty()) {
+				return 0.0f;
+			}
 		}
-		IVec l = gc - c->coord * CHUNK_CELLS;
 		return c->burn[(size_t)_idx(l)];
 	};
-	static const IVec DIRS[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 	int fire_count = 0;
 	bool any_next = false;
 	for (int cz = 0; cz < 16; cz++) {
@@ -1456,7 +1486,7 @@ void MediumSolver::_update_fire(Chunk *chunk, double dt) {
 				}
 				double next_f = (double)f - dt * (double)b * FIRE_CONSUME;
 				if (b < 0.05f) {
-					next_f *= 1.0 - 0.02 * dt;
+					next_f *= 1.0 - 0.006 * dt;
 				}
 				next_f = std::max(next_f, 0.0);
 				double next_b = (double)b + grow;
