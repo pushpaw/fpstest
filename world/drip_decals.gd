@@ -1,110 +1,135 @@
 extends Node3D
-## Pooled water-drip decals shed by a wet player. One reusable Decal per
-## pool slot assigned round-robin, so drips never grow the scene tree.
-##
-## Drips share the water-puddle visibility mask: the identical procedural
-## water texture/ORM as water Puddles. A drip landing inside an existing
-## water puddle (or on another drip) is absorbed instead of stamping a
-## second dark spot on top. (Godot 4.7 Decal has no render_priority, so
-## absorption is the mechanism that prevents double-darkening.)
+## Falling droplets shed by a wet player and the fuel pour stream.
+## Droplets are pooled stretched-sphere meshes under gravity; when one
+## lands it splats its liquid channel into the surface mask with no
+## absorption check — overlapping deposits simply stack in the mask.
+## Fuel-channel landings emit `landed` so the interactor can maintain
+## small burnable deposit puddles along the pour trail.
 
-const POOL_SIZE := 256
-const DRIP_RADIUS_MIN := 0.005 # 1 cm diameter
-const DRIP_RADIUS_MAX := 0.010 # 2 cm diameter
+signal landed(pos: Vector3, channel: int)
+
+const MAX_DROPLETS := 160
+const GRAVITY := 9.8
+const DROP_PEAK_CONC := 0.45
+const DROP_RADIUS := 0.05
+const CHANNEL_WATER := 1
+const CHANNEL_FUEL := 0
 const CLUSTER_SPREAD := 0.035
+const FALL_HEIGHT_MIN := 0.25
+const FALL_HEIGHT_MAX := 1.25
+const MAX_AIR_TIME := 2.0
 
-var _pool: Array[Decal] = []
-var _positions: Array[Vector3] = []
-var _radii: Array[float] = []
-var _cursor: int = 0
+var _drops: Array = []
+var _splats_made: int = 0
 
 
 func _ready() -> void:
-	var water := load("res://world/liquids/water.tres") as PuddleLiquid
-	var texture := Puddle.texture_for(water)
-	var orm := Puddle.orm_texture()
-	for i in POOL_SIZE:
-		var decal := Decal.new()
-		decal.texture_albedo = texture
-		decal.texture_orm = orm
-		decal.normal_fade = 0.85
-		decal.visible = false
-		add_child(decal)
-		_pool.append(decal)
-		_positions.append(Vector3(0.0, -999.0, 0.0))
-		_radii.append(0.0)
+	var water_mat := StandardMaterial3D.new()
+	water_mat.albedo_color = Color(0.75, 0.85, 1.0, 0.7)
+	water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water_mat.roughness = 0.15
+	var fuel_mat := StandardMaterial3D.new()
+	fuel_mat.albedo_color = Color(0.85, 0.55, 0.15, 0.85)
+	fuel_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fuel_mat.roughness = 0.25
+	for i in MAX_DROPLETS:
+		var mesh_instance := MeshInstance3D.new()
+		mesh_instance.name = "Drop%d" % i
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.011
+		sphere.height = 0.022
+		sphere.radial_segments = 8
+		sphere.rings = 6
+		mesh_instance.mesh = sphere
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mesh_instance)
+		_drops.append({
+			"node": mesh_instance,
+			"water_mat": water_mat,
+			"fuel_mat": fuel_mat,
+			"active": false,
+			"vel": Vector3.ZERO,
+			"channel": CHANNEL_WATER,
+			"amount": DROP_PEAK_CONC,
+			"radius": DROP_RADIUS,
+			"floor_y": 0.0,
+			"age": 0.0,
+		})
+		mesh_instance.visible = false
 
 
-## Stamp one drip (radius in meters). Returns false when absorbed by an
-## existing water puddle or another drip — the shared-mask rule.
-func try_spawn_drip(pos: Vector3, normal: Vector3, yaw: float, radius: float) -> bool:
-	if _pool.is_empty():
-		return false
-	if _is_absorbed_by_puddle(pos, radius) or _overlaps_existing_drip(pos, radius):
-		return false
-	var decal := _pool[_cursor]
-	var place := pos + normal.normalized() * 0.02
-	decal.global_transform = Transform3D(_surface_basis(normal, yaw), place)
-	decal.size = Vector3(radius * 2.0, 0.15, radius * 2.0)
-	decal.modulate = Color(1.0, 1.0, 1.0, 1.0)
-	decal.visible = true
-	_positions[_cursor] = pos
-	_radii[_cursor] = radius
-	_cursor = (_cursor + 1) % POOL_SIZE
-	return true
+func _process(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var sys := get_node_or_null("/root/SurfaceLiquid")
+	for drop in _drops:
+		if not bool(drop["active"]):
+			continue
+		drop["age"] = float(drop["age"]) + delta
+		var vel: Vector3 = drop["vel"]
+		vel.y -= GRAVITY * delta
+		drop["vel"] = vel
+		var node := drop["node"] as MeshInstance3D
+		var pos := node.global_position + vel * delta
+		var stretch := clampf(1.0 + vel.length() * 0.12, 1.0, 2.4)
+		node.scale = Vector3(1.0, stretch, 1.0)
+		if pos.y <= float(drop["floor_y"]) + 0.005 or float(drop["age"]) > MAX_AIR_TIME:
+			if pos.y <= float(drop["floor_y"]) + 0.005:
+				pos.y = float(drop["floor_y"])
+				node.global_position = pos
+				if sys != null:
+					if bool(sys.call("add_splat", pos, int(drop["channel"]), float(drop["amount"]), float(drop["radius"]))):
+						if int(drop["channel"]) == CHANNEL_WATER:
+							_splats_made += 1
+				landed.emit(pos, int(drop["channel"]))
+			drop["active"] = false
+			node.visible = false
+			continue
+		node.global_position = pos
 
 
-## Stamp a close group of 1-3 drips around a surface point.
-func spawn_cluster(center: Vector3, normal: Vector3, yaw: float) -> void:
+## Spawn one falling droplet at a position with an initial velocity.
+## It splats `amount` of `channel` at radius `radius` when it reaches
+## `floor_y`. Returns false when the pool is exhausted.
+func spawn_droplet(pos: Vector3, vel: Vector3, channel: int, amount: float, radius: float, floor_y: float) -> bool:
+	for drop in _drops:
+		if bool(drop["active"]):
+			continue
+		drop["active"] = true
+		drop["vel"] = vel
+		drop["channel"] = channel
+		drop["amount"] = amount
+		drop["radius"] = radius
+		drop["floor_y"] = floor_y
+		drop["age"] = 0.0
+		var node := drop["node"] as MeshInstance3D
+		node.material_override = drop["fuel_mat"] if channel == CHANNEL_FUEL else drop["water_mat"]
+		node.global_position = pos
+		node.scale = Vector3.ONE
+		node.visible = true
+		return true
+	return false
+
+
+## Shed a close group of 1-3 water drops from around the body at
+## `center` (a ground point under the player). Drops start at random
+## heights above the surface and fall semi-randomly in the cluster.
+func spawn_cluster(center: Vector3, _normal: Vector3, _yaw: float) -> void:
 	var count := randi_range(1, 3)
 	for i in count:
 		var angle := randf() * TAU
 		var dist := sqrt(randf()) * CLUSTER_SPREAD
-		var pos := center + Vector3(cos(angle) * dist, 0.0, sin(angle) * dist)
-		var radius := randf_range(DRIP_RADIUS_MIN, DRIP_RADIUS_MAX)
-		try_spawn_drip(pos, normal, yaw, radius)
+		var xz := center + Vector3(cos(angle) * dist, 0.0, sin(angle) * dist)
+		var start := xz + Vector3.UP * randf_range(FALL_HEIGHT_MIN, FALL_HEIGHT_MAX)
+		spawn_droplet(start, Vector3.ZERO, CHANNEL_WATER, DROP_PEAK_CONC, DROP_RADIUS, center.y)
 
 
+## Legacy API (radius kept for compatibility): one falling water drop
+## that lands at `pos`. No absorption check.
+func try_spawn_drip(pos: Vector3, _normal: Vector3, _yaw: float, _radius: float) -> bool:
+	return spawn_droplet(pos + Vector3.UP * 0.4, Vector3.ZERO, CHANNEL_WATER, DROP_PEAK_CONC, DROP_RADIUS, pos.y)
+
+
+## Cumulative water splats landed (retained for debug/tests).
 func active_drip_count() -> int:
-	var total := 0
-	for r in _radii:
-		if r > 0.0:
-			total += 1
-	return total
-
-
-func _is_absorbed_by_puddle(pos: Vector3, radius: float) -> bool:
-	for node in get_tree().get_nodes_in_group("puddles"):
-		var puddle := node as Puddle
-		if puddle == null or puddle.liquid == null or puddle.liquid.id != &"water":
-			continue
-		if absf(pos.y - puddle.global_position.y) > 0.5:
-			continue
-		var flat := Vector2(pos.x - puddle.global_position.x, pos.z - puddle.global_position.z)
-		if flat.length() < puddle.radius + radius * 0.5:
-			return true
-	return false
-
-
-func _overlaps_existing_drip(pos: Vector3, radius: float) -> bool:
-	for i in _positions.size():
-		if _radii[i] <= 0.0:
-			continue
-		var other := _positions[i]
-		if absf(pos.y - other.y) > 0.5:
-			continue
-		var flat := Vector2(pos.x - other.x, pos.z - other.z)
-		if flat.length() < (_radii[i] + radius) * 0.8:
-			return true
-	return false
-
-
-func _surface_basis(normal_v: Vector3, yaw: float) -> Basis:
-	var forward := Vector3(sin(yaw), 0.0, cos(yaw))
-	var y_axis := normal_v.normalized()
-	var z_axis := -forward - y_axis * (-forward).dot(y_axis)
-	if z_axis.length_squared() < 0.001:
-		z_axis = Vector3(0.0, 0.0, -1.0) - y_axis * y_axis.z
-	z_axis = z_axis.normalized()
-	var x_axis := y_axis.cross(z_axis).normalized()
-	return Basis(x_axis, y_axis, z_axis)
+	return _splats_made

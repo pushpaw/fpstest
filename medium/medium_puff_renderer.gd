@@ -1,8 +1,12 @@
 class_name MediumPuffRenderer
 extends Node3D
 
-const MAX_PUFFS := 384
+const MAX_PUFFS := 288
 const SPAWN_INTERVAL := 0.10
+## Puff tuning: 30% larger, 30% slower rise, 30% lower spawn rate.
+const PUFF_SIZE_FACTOR := 1.3
+const PUFF_RISE_FACTOR := 0.7
+const PUFF_SPAWN_FACTOR := 0.7
 ## Puff illumination sampling is shelved: it was both costly (per-puff
 ## lux queries with occlusion rays) and saturating to full bright.
 ## Puffs render at their stored/default brightness while disabled.
@@ -15,6 +19,7 @@ var _spawn_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
 var _illumination: Node
 var _frame_idx: int = 0
+var _puff_update_toggle: bool = false
 
 func _ready() -> void:
 	_rng.randomize()
@@ -48,7 +53,12 @@ func _process(delta: float) -> void:
 	if _spawn_timer >= SPAWN_INTERVAL:
 		_spawn_timer = 0.0
 		_spawn_puffs()
-	_update_puffs(delta)
+	# Smoke motion is slow: integrate/sample puffs on alternate frames
+	# (30 Hz) with doubled delta. Instances persist between updates.
+	_puff_update_toggle = not _puff_update_toggle
+	if _puff_update_toggle:
+		return
+	_update_puffs(minf(delta * 2.0, 0.05))
 
 func _shader_code() -> String:
 	return """
@@ -97,6 +107,8 @@ func _make_radial_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 func _spawn_puffs() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var cam_pos := camera.global_position if camera != null else Vector3.ZERO
 	for node in get_tree().get_nodes_in_group("medium_emitters"):
 		var emitter := node as MediumEmitter
 		if emitter == null or not emitter.active:
@@ -106,7 +118,16 @@ func _spawn_puffs() -> void:
 			continue
 		if _puffs.size() >= MAX_PUFFS:
 			return
-		var chance := clampf(emitter.emission_rate * SPAWN_INTERVAL * 1.05, 0.0, 1.0)
+		# Distance-adaptive budget: full spawn chance within 15 m of the
+		# camera, tapering to a quarter by ~55 m, none beyond 70 m.
+		var dist_factor := 1.0
+		if camera != null:
+			var dist := cam_pos.distance_to(emitter.global_position)
+			if dist > 70.0:
+				continue
+			if dist > 15.0:
+				dist_factor = clampf(1.0 - (dist - 15.0) / 40.0, 0.25, 1.0)
+		var chance := clampf(emitter.emission_rate * SPAWN_INTERVAL * 1.05, 0.0, 1.0) * dist_factor * PUFF_SPAWN_FACTOR
 		if _rng.randf() > chance:
 			continue
 		var pos: Vector3 = emitter.global_position + Vector3(
@@ -122,7 +143,7 @@ func _spawn_puffs() -> void:
 			"vel": vel,
 			"life": 0.0,
 			"max_life": _rng.randf_range(3.5, 7.0),
-			"scale": _rng.randf_range(0.8, 1.6) * (0.6 + emitter.radius),
+			"scale": _rng.randf_range(0.8, 1.6) * (0.6 + emitter.radius) * PUFF_SIZE_FACTOR,
 			"material_id": emitter.material_id,
 			"color": mat.color,
 			"buoyancy": mat.buoyancy,
@@ -142,37 +163,44 @@ func _update_puffs(delta: float) -> void:
 			_puffs.remove_at(i)
 			continue
 		var pos: Vector3 = puff["pos"]
-		var field_vel: Vector3 = _field.call("sample_velocity", pos)
-		var heat: float = float(_field.call("sample_heat", pos))
+		var material_id := puff["material_id"] as StringName
+		var state: Array = _field.call("sample_puff_state", pos, material_id)
+		var field_vel: Vector3 = state[0] if state.size() > 0 and state[0] is Vector3 else Vector3.ZERO
+		var heat: float = float(state[1]) if state.size() > 1 else 0.0
 		var vel: Vector3 = puff["vel"]
 		var target: Vector3 = field_vel
-		target.y += tanh(float(puff["buoyancy"])) * 1.0 + minf(heat, 2.0) * 0.35
+		target.y += (tanh(float(puff["buoyancy"])) * 1.0 + minf(heat, 2.0) * 0.35) * PUFF_RISE_FACTOR
 		vel = vel.lerp(target, 1.0 - exp(-3.0 * delta))
 		vel.x += _rng.randf_range(-0.6, 0.6) * delta
 		vel.z += _rng.randf_range(-0.6, 0.6) * delta
-		var trial := pos
-		trial.x += vel.x * delta
-		if not _field.call("is_solid_at", trial):
-			pos.x = trial.x
+		# Combined move first (one solidity query in free space); fall
+		# back to per-axis sliding only when the combined step is blocked.
+		var trial_all := pos + vel * delta
+		if not bool(_field.call("is_solid_at", trial_all)):
+			pos = trial_all
 		else:
-			vel.x = 0.0
-		trial = pos
-		trial.z += vel.z * delta
-		if not _field.call("is_solid_at", trial):
-			pos.z = trial.z
-		else:
-			vel.z = 0.0
-		trial = pos
-		trial.y += vel.y * delta
-		if not _field.call("is_solid_at", trial):
-			pos.y = trial.y
-		else:
-			vel.y = 0.0
+			var trial := pos
+			trial.x += vel.x * delta
+			if not _field.call("is_solid_at", trial):
+				pos.x = trial.x
+			else:
+				vel.x = 0.0
+			trial = pos
+			trial.z += vel.z * delta
+			if not _field.call("is_solid_at", trial):
+				pos.z = trial.z
+			else:
+				vel.z = 0.0
+			trial = pos
+			trial.y += vel.y * delta
+			if not _field.call("is_solid_at", trial):
+				pos.y = trial.y
+			else:
+				vel.y = 0.0
 		puff["pos"] = pos
 		puff["vel"] = vel
 		_puffs[i] = puff
-		var material_id := puff["material_id"] as StringName
-		var density := float(_field.call("sample_gas", pos, material_id))
+		var density: float = float(state[2]) if state.size() > 2 else 0.0
 		var age_ratio := float(puff["life"]) / float(puff["max_life"])
 		var fade := sin(clampf(age_ratio, 0.0, 1.0) * PI)
 		var alpha := clampf(0.26 + sqrt(maxf(density, 0.0)) * 0.32, 0.0, 0.6) * fade

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3]
+
+[ext_resource type="Script" path="res://items/item_definition.gd" id="1_item"]
+[ext_resource type="PackedScene" path="res://items/throw/arrow_world.tscn" id="2_world"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"arrow"
+flammability = 0.8
+fuel_amount = 3.0
+burn_rate = 1.2
+display_name = "Arrow"
+display_name_key = &"item.arrow.name"
+description = "Ammunition for the bow."
+description_key = &"item.arrow.description"
+max_stack = 999
+tags = Array[StringName]([&"arrow", &"ammo"])
+color = Color(0.55, 0.4, 0.25, 1)
+world_scene = ExtResource("2_world")
+world_size = 0.72
+mass_kg = 0.03
+density_kg_m3 = 600.0
+bounce_restitution = 0.25

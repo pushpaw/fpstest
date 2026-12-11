@@ -259,6 +259,7 @@ func _collect_save_data(short_name: String) -> Dictionary:
 		"doors": _collect_doors(scene),
 		"combustibles": _collect_combustibles(scene),
 		"puddles": _collect_puddles(scene),
+		"surface_liquids": _surface_liquid_data(),
 		"medium": _get_medium_save_data(),
 	}
 
@@ -451,6 +452,25 @@ func _collect_doors(scene: Node) -> Array:
 			"open_target": bool(door.get("_open_target")),
 		})
 	return records
+
+
+## Surface liquid mask snapshot (quantized grids keyed by volume node
+## path). Applied after puddles so restored masks overwrite the
+## initial splats puddles make on load (no double-counting).
+func _surface_liquid_data() -> Dictionary:
+	var sys := get_node_or_null("/root/SurfaceLiquid")
+	if sys == null or not sys.has_method("get_snapshot_data"):
+		return {}
+	var result: Variant = sys.call("get_snapshot_data")
+	return result as Dictionary if result is Dictionary else {}
+
+
+func _apply_surface_liquids(data: Variant) -> void:
+	if not (data is Dictionary):
+		return
+	var sys := get_node_or_null("/root/SurfaceLiquid")
+	if sys != null and sys.has_method("apply_snapshot_data"):
+		sys.call("apply_snapshot_data", data)
 
 
 func _torch_lit_state(owner: Node) -> Dictionary:
@@ -669,6 +689,7 @@ func _apply_save_data(data: Dictionary) -> void:
 			medium.call("apply_save_data", medium_data)
 	var world_map := _apply_world_items(scene, data.get("world_items", []))
 	_apply_puddles(scene, data.get("puddles", []))
+	_apply_surface_liquids(data.get("surface_liquids", {}))
 	var entity_map := _apply_entities(scene, data.get("entities", []))
 	_apply_player(scene, data.get("player", {}), world_map, entity_map)
 

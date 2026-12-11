@@ -22,11 +22,12 @@
 [ext_resource type="Script" uid="uid://dwmggv6uyjlps" path="res://inventory/inventory_ui.gd" id="16_2cqfq"]
 [ext_resource type="Resource" uid="uid://bcbeq35bmmlo3" path="res://items/throw/default_trajectory.tres" id="16_h8e4i"]
 [ext_resource type="Resource" uid="uid://byj7y3yfnm3gq" path="res://items/throw/impact_flash.tres" id="17_4lmeg"]
-[ext_resource type="Resource" path="res://world/materials/glass.tres" id="24_5cqj1"]
+[ext_resource type="Resource" uid="uid://ck2nj2kmmkwen" path="res://world/materials/glass.tres" id="24_5cqj1"]
 [ext_resource type="Script" uid="uid://d1o5konj4ler0" path="res://world/gas_fill_volume.gd" id="24_wrbri"]
 [ext_resource type="PackedScene" uid="uid://f3m6l3lbt8hj" path="res://entities/rat.tscn" id="25_0odxb"]
 [ext_resource type="Script" uid="uid://cvjw20qvv3o34" path="res://environment/environment_zone.gd" id="28_3hyoc"]
 [ext_resource type="PackedScene" uid="uid://b7p0rtd00rw40" path="res://doors/teleport_doorway_back.tscn" id="29_qsp4k"]
+[ext_resource type="Script" uid="uid://cepq0xscytmtr" path="res://world/surface_liquid_volume.gd" id="30_wrbri"]
 [ext_resource type="Script" uid="uid://0in34wv7phdv" path="res://world/scene_fader.gd" id="51_blkrb"]
 [ext_resource type="Script" uid="uid://2jvn1kr4n2oj" path="res://world/teleport_arrival.gd" id="52_abqjc"]
 
@@ -838,3 +839,6 @@ volume_size = Vector3(24, 5, 20)
 
 [node name="Collision" type="CollisionShape3D" parent="Environment/IndoorAmbient" unique_id=1276239432]
 shape = SubResource("BoxShape3D_r412e")
+
+[node name="FloorLiquidMask" type="Node3D" parent="." unique_id=361697421]
+script = ExtResource("30_wrbri")

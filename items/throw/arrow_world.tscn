@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wood"]
+albedo_color = Color(0.55, 0.4, 0.25, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_steel"]
+albedo_color = Color(0.6, 0.62, 0.65, 1)
+metallic = 0.8
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fletch"]
+albedo_color = Color(0.7, 0.15, 0.12, 1)
+roughness = 0.9
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_shaft"]
+top_radius = 0.004
+bottom_radius = 0.004
+height = 0.7
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_tip"]
+top_radius = 0.0
+bottom_radius = 0.009
+height = 0.035
+radial_segments = 8
+
+[sub_resource type="BoxMesh" id="BoxMesh_fletch"]
+size = Vector3(0.002, 0.03, 0.09)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hitbox"]
+size = Vector3(0.05, 0.05, 0.72)
+
+[node name="ArrowWorld" type="Node3D"]
+
+[node name="Shaft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, -0.1)
+material_override = SubResource("StandardMaterial3D_wood")
+mesh = SubResource("CylinderMesh_shaft")
+
+[node name="Tip" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.4675)
+material_override = SubResource("StandardMaterial3D_steel")
+mesh = SubResource("CylinderMesh_tip")
+
+[node name="FletchA" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.18)
+material_override = SubResource("StandardMaterial3D_fletch")
+mesh = SubResource("BoxMesh_fletch")
+
+[node name="FletchB" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.18)
+material_override = SubResource("StandardMaterial3D_fletch")
+mesh = SubResource("BoxMesh_fletch")
+
+[node name="Hitbox" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.1)
+shape = SubResource("BoxShape3D_hitbox")

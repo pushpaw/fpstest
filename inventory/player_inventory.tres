@@ -3,7 +3,8 @@
 [ext_resource type="Script" uid="uid://dn5066m2jhbxf" path="res://items/item_instance.gd" id="1_ptr4k"]
 [ext_resource type="Resource" uid="uid://vwgg56ndwfnd" path="res://items/instances/test_grenade.tres" id="2_fi1x0"]
 [ext_resource type="Script" uid="uid://c63dgaf5sny5v" path="res://inventory/inventory.gd" id="3_65xq6"]
+[ext_resource type="Resource" path="res://items/instances/arrow_20.tres" id="4_arrow20"]
 
 [resource]
 script = ExtResource("3_65xq6")
-items = Array[ExtResource("1_ptr4k")]([ExtResource("2_fi1x0")])
+items = Array[ExtResource("1_ptr4k")]([ExtResource("2_fi1x0"), ExtResource("4_arrow20")])

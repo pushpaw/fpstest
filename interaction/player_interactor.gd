@@ -25,6 +25,12 @@ const TINDERBOX_SPEED := 2.5
 const TINDERBOX_UP_BIAS := 0.5
 const TINDERBOX_SPAWN_DROP := 0.275
 const TINDERBOX_SPAWN_FORWARD := 0.4
+## Bow: 600 ms to nock (reversible on release), then 2 s to full draw.
+const BOW_NOCK_SECONDS := 0.6
+const BOW_FULL_DRAW_SECONDS := 2.0
+const BOW_MIN_SPEED := 5.0
+const BOW_MAX_SPEED := 22.0
+const ARROW_DEFINITION := preload("res://items/definitions/arrow.tres")
 
 ## Maximum camera-to-target distance for E interactions and Z grabs.
 @export var interaction_range: float = 1.0
@@ -75,8 +81,13 @@ var _focused_interaction_distance: float = 0.0
 var _interact_holding: bool = false
 var _interact_hold_time: float = 0.0
 var _pouring: bool = false
-var _pour_timer: float = 0.0
+var _pour_stream_accum: float = 0.0
 var _tinder_ready_at: float = 0.0
+enum BowPhase { IDLE, NOCKING, DRAWING, CANCELLING }
+var _bow_phase: int = BowPhase.IDLE
+var _bow_nock: float = 0.0
+var _bow_draw: float = 0.0
+var _bow_viewmodel: Node = null
 var _z_hold_stowed: bool = false
 var _rotation_look_locked: bool = false
 var _last_rotate_input_time: float = 0.0
@@ -87,6 +98,9 @@ func _ready() -> void:
 	if drop_sound == null:
 		drop_sound = DEFAULT_DROP_SOUND
 	_ensure_action(stow_action, KEY_F)
+	var drips := get_tree().root.get_node_or_null("DripDecals")
+	if drips != null and drips.has_signal("landed"):
+		drips.connect("landed", _on_droplet_landed)
 
 func _physics_process(delta: float) -> void:
 	_update_rotation_lock()
@@ -120,6 +134,7 @@ func _physics_process(delta: float) -> void:
 	_sync_z_hold_stow()
 	_handle_interact_input(delta)
 	_update_pour(delta)
+	_update_bow_draw(delta)
 	if Input.is_action_just_pressed(drop_action):
 		_try_drop()
 	if Input.is_action_just_pressed(quick_switch_action):
@@ -227,6 +242,20 @@ func _try_hold_equip() -> bool:
 			equipment_component.set_stowed(false)
 	return true
 
+## Continuous pour stream: ballistic fuel droplets from the can
+## spout to the aim point, ~50% more volume/sec than the old
+## tick-grow-circle pour (0.5 units per 0.22 s). Landings splat the
+## fuel mask channel and deposit into small burnable puddles along
+## the trail (see _on_droplet_landed).
+const POUR_STREAM_DROPLETS_PER_SECOND := 40.0
+const POUR_STREAM_SPLAT_AMOUNT := 0.35
+const POUR_STREAM_SPLAT_RADIUS := 0.07
+const POUR_DEPOSIT_AMOUNT := 0.085
+const POUR_DEPOSIT_MERGE_DIST := 0.22
+const FUEL_LIQUID := preload("res://world/liquids/fuel.tres")
+const CHANNEL_FUEL := 0
+
+
 func _can_pour() -> bool:
 	if equipment_component == null:
 		return false
@@ -239,12 +268,110 @@ func _update_pour(delta: float) -> void:
 		return
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or not _can_pour():
 		_pouring = false
+		_pour_stream_accum = 0.0
 		return
-	_pour_timer -= delta
-	if _pour_timer > 0.0:
+	_pour_stream_accum += delta * POUR_STREAM_DROPLETS_PER_SECOND
+	var spawns := 0
+	while _pour_stream_accum >= 1.0 and spawns < 4:
+		_pour_stream_accum -= 1.0
+		spawns += 1
+		_spawn_stream_droplet()
+	if _pour_stream_accum > 3.0:
+		_pour_stream_accum = 3.0
+
+
+func _can_fire_bow() -> bool:
+	if equipment_component == null:
+		return false
+	var item := equipment_component.get_deployed_item()
+	return item != null and item.definition != null and item.definition.has_tag(&"bow") and not equipment_component.is_stowed()
+
+
+func _has_arrow_ammo() -> bool:
+	return inventory_component != null and inventory_component.has_definition(ARROW_DEFINITION, 1)
+
+
+func _consume_arrow_ammo() -> bool:
+	if inventory_component == null or inventory_component.inventory == null:
+		return false
+	if not _has_arrow_ammo():
+		return false
+	var remaining := 1
+	for stack in inventory_component.inventory.find_definition(ARROW_DEFINITION):
+		if remaining <= 0:
+			break
+		var take := mini(stack.quantity, remaining)
+		inventory_component.inventory.remove_item(stack, take)
+		remaining -= take
+	return remaining == 0
+
+
+## True while a nock or draw is in progress. Player uses this to cap
+## movement at walk speed while the bow is occupied.
+func is_bow_occupied() -> bool:
+	return _bow_phase == BowPhase.NOCKING or _bow_phase == BowPhase.DRAWING
+
+
+## Hold LMB to nock, then draw. Releasing during the nock reverses the
+## nock animation and cancels without spending ammo; releasing during
+## the draw looses the arrow with speed/damage scaled by draw amount.
+func _update_bow_draw(delta: float) -> void:
+	if _bow_phase == BowPhase.IDLE:
 		return
-	_pour_timer = 0.22
-	_pour_at_aim()
+	if not _can_fire_bow():
+		_reset_bow_state()
+		return
+	match _bow_phase:
+		BowPhase.NOCKING:
+			_bow_nock = minf(_bow_nock + delta / BOW_NOCK_SECONDS, 1.0)
+			if _bow_nock >= 1.0:
+				_bow_phase = BowPhase.DRAWING
+		BowPhase.DRAWING:
+			_bow_draw = minf(_bow_draw + delta / BOW_FULL_DRAW_SECONDS, 1.0)
+		BowPhase.CANCELLING:
+			_bow_nock = maxf(_bow_nock - delta / BOW_NOCK_SECONDS, 0.0)
+			_bow_draw = 0.0
+			if _bow_nock <= 0.0:
+				_bow_phase = BowPhase.IDLE
+	_set_bow_visuals()
+
+
+func _set_bow_visuals() -> void:
+	if _bow_viewmodel != null and is_instance_valid(_bow_viewmodel):
+		_bow_viewmodel.call("set_nock_amount", _bow_nock)
+		_bow_viewmodel.call("set_draw_amount", _bow_draw)
+
+
+func _reset_bow_state() -> void:
+	_bow_phase = BowPhase.IDLE
+	_bow_nock = 0.0
+	_bow_draw = 0.0
+	_set_bow_visuals()
+
+
+func _release_bow_arrow() -> void:
+	var draw_amount := _bow_draw
+	_reset_bow_state()
+	if camera == null or player == null:
+		return
+	if not _consume_arrow_ammo():
+		return
+	var power := pow(draw_amount, 1.4)
+	var forward_full := -camera.global_transform.basis.z.normalized()
+	var forward_flat := Vector3(forward_full.x, 0.0, forward_full.z)
+	if forward_flat.length_squared() < 0.0001:
+		forward_flat = forward_full
+	var spawn_pos := camera.global_position + forward_flat.normalized() * 0.4 + Vector3.DOWN * 0.1
+	var arrow := ArrowProjectile.new()
+	arrow.draw_amount = draw_amount
+	arrow.damage = 30.0 * power
+	arrow.velocity = forward_full * lerpf(BOW_MIN_SPEED, BOW_MAX_SPEED, power)
+	arrow.shooter = player
+	var parent: Node = world_items_parent if world_items_parent != null else get_tree().current_scene
+	parent.add_child(arrow)
+	arrow.global_position = spawn_pos
+	var up := Vector3.UP if absf(forward_full.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
+	arrow.look_at(spawn_pos + forward_full, up)
 
 
 func _can_fire_tinderbox() -> bool:
@@ -277,8 +404,15 @@ func _fire_tinderbox() -> void:
 	embers.call("spawn_spitting", spawn_pos, launch_dir * TINDERBOX_SPEED, 1.0)
 
 
-func _pour_at_aim() -> void:
+## One ballistic stream droplet from the can spout (offset from the
+## camera like the held jerrycan) to the current aim ground point,
+## with slight velocity jitter so the stream reads as liquid, not a
+## laser. Flight time scales with distance for a pouring arc.
+func _spawn_stream_droplet() -> void:
 	if camera == null or player == null:
+		return
+	var system := get_tree().root.get_node_or_null("DripDecals")
+	if system == null:
 		return
 	var from := camera.global_position
 	var to := from + -camera.global_transform.basis.z * 5.0
@@ -291,18 +425,34 @@ func _pour_at_aim() -> void:
 	if hit.is_empty():
 		return
 	var hit_pos: Vector3 = hit.get("position", to)
-	var liquid := preload("res://world/liquids/fuel.tres") as PuddleLiquid
+	var spout := camera.global_position + camera.global_transform.basis * Vector3(0.18, -0.32, -0.45)
+	var dist := spout.distance_to(hit_pos)
+	var flight := clampf(dist / 7.0, 0.20, 0.50)
+	var vel := (hit_pos - spout) / flight + Vector3.UP * (0.5 * 9.8 * flight)
+	vel = vel * randf_range(0.97, 1.03) + camera.global_transform.basis.x * randf_range(-0.12, 0.12)
+	system.call("spawn_droplet", spout, vel, CHANNEL_FUEL, POUR_STREAM_SPLAT_AMOUNT, POUR_STREAM_SPLAT_RADIUS, hit_pos.y)
+
+
+## Fuel droplet landed: deposit into the nearest small trail puddle
+## (creating one if needed). Deposits stay small (merge radius
+## 0.22 m); the elongated trail comes from deposits laid along the
+## stream path, and each deposit is a normal fuel CombustibleComponent
+## so fire chain-ignites along the trail and evaporation/char burn
+## down per deposit as before.
+func _on_droplet_landed(pos: Vector3, channel: int) -> void:
+	if channel != CHANNEL_FUEL:
+		return
 	for node in get_tree().get_nodes_in_group("puddles"):
 		var existing := node as Puddle
-		if existing != null and existing.liquid == liquid and existing.global_position.distance_to(hit_pos) < 0.7:
-			existing.add_liquid(0.5)
+		if existing != null and existing.liquid == FUEL_LIQUID and existing.global_position.distance_to(pos) < POUR_DEPOSIT_MERGE_DIST:
+			existing.add_liquid(POUR_DEPOSIT_AMOUNT)
 			return
 	var puddle := Puddle.new()
-	puddle.liquid = liquid
+	puddle.liquid = FUEL_LIQUID
 	puddle.radius = Puddle.START_RADIUS
 	get_tree().current_scene.add_child(puddle)
-	puddle.global_position = hit_pos + Vector3.UP * 0.01
-	puddle.align_to_surface(hit.get("normal", Vector3.UP), player.rotation.y + PI)
+	puddle.global_position = pos + Vector3.UP * 0.01
+	puddle.align_to_surface(Vector3.UP, player.rotation.y + PI if player != null else 0.0)
 
 
 func _is_player_climbing() -> bool:
@@ -610,11 +760,36 @@ func _handle_throw_input(event: InputEvent) -> bool:
 	if throw_component == null or not event is InputEventMouseButton:
 		return false
 	var mouse_event := event as InputEventMouseButton
-	if mouse_event.button_index != MOUSE_BUTTON_LEFT or not mouse_event.pressed:
+	if mouse_event.button_index != MOUSE_BUTTON_LEFT:
+		return false
+	if _can_fire_bow() and _has_arrow_ammo():
+		if mouse_event.pressed:
+			if _bow_phase == BowPhase.IDLE:
+				_bow_phase = BowPhase.NOCKING
+				_bow_nock = 0.0
+				_bow_draw = 0.0
+				_bow_viewmodel = get_tree().get_first_node_in_group("bow_viewmodels")
+				_set_bow_visuals()
+				get_viewport().set_input_as_handled()
+				return true
+			if _bow_phase == BowPhase.CANCELLING:
+				_bow_phase = BowPhase.NOCKING
+				_set_bow_visuals()
+				get_viewport().set_input_as_handled()
+				return true
+		elif _bow_phase == BowPhase.NOCKING:
+			_bow_phase = BowPhase.CANCELLING
+			get_viewport().set_input_as_handled()
+			return true
+		elif _bow_phase == BowPhase.DRAWING:
+			_release_bow_arrow()
+			get_viewport().set_input_as_handled()
+			return true
+	if not mouse_event.pressed:
 		return false
 	if _can_pour():
 		_pouring = true
-		_pour_timer = 0.0
+		_pour_stream_accum = 0.0
 		get_viewport().set_input_as_handled()
 		return true
 	if _can_fire_tinderbox():

@@ -1,0 +1,100 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://items/bow/bow_viewmodel.gd" id="1_bowvm"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wood"]
+albedo_color = Color(0.45, 0.3, 0.18, 1)
+roughness = 0.75
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dark"]
+albedo_color = Color(0.25, 0.17, 0.1, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_string"]
+albedo_color = Color(0.8, 0.75, 0.65, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_steel"]
+albedo_color = Color(0.6, 0.62, 0.65, 1)
+metallic = 0.8
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fletch"]
+albedo_color = Color(0.7, 0.15, 0.12, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="BoxMesh_grip"]
+size = Vector3(0.035, 0.22, 0.025)
+
+[sub_resource type="BoxMesh" id="BoxMesh_limb"]
+size = Vector3(0.025, 0.55, 0.018)
+
+[sub_resource type="BoxMesh" id="BoxMesh_string"]
+size = Vector3(0.004, 1.26, 0.004)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_shaft"]
+top_radius = 0.006
+bottom_radius = 0.006
+height = 0.7
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_tip"]
+top_radius = 0.0
+bottom_radius = 0.009
+height = 0.035
+radial_segments = 8
+
+[sub_resource type="BoxMesh" id="BoxMesh_fletch"]
+size = Vector3(0.002, 0.032, 0.09)
+
+[node name="BowViewmodel" type="Node3D"]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, -0.16, -0.18, -0.5)
+script = ExtResource("1_bowvm")
+
+[node name="Grip" type="MeshInstance3D" parent="."]
+material_override = SubResource("StandardMaterial3D_dark")
+mesh = SubResource("BoxMesh_grip")
+
+[node name="UpperLimbPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202, 0, -0.34202, 0.9396926, 0, 0.11, 0)
+
+[node name="UpperLimb" type="MeshInstance3D" parent="UpperLimbPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.275, 0)
+material_override = SubResource("StandardMaterial3D_wood")
+mesh = SubResource("BoxMesh_limb")
+
+[node name="LowerLimbPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.9396926, -0.34202, 0, 0.34202, 0.9396926, 0, -0.11, 0)
+
+[node name="LowerLimb" type="MeshInstance3D" parent="LowerLimbPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.275, 0)
+material_override = SubResource("StandardMaterial3D_wood")
+mesh = SubResource("BoxMesh_limb")
+
+[node name="String" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.19)
+material_override = SubResource("StandardMaterial3D_string")
+mesh = SubResource("BoxMesh_string")
+
+[node name="ArrowPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.16)
+
+[node name="Shaft" type="MeshInstance3D" parent="ArrowPivot"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, -0.19)
+material_override = SubResource("StandardMaterial3D_wood")
+mesh = SubResource("CylinderMesh_shaft")
+
+[node name="Tip" type="MeshInstance3D" parent="ArrowPivot"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.5575)
+material_override = SubResource("StandardMaterial3D_steel")
+mesh = SubResource("CylinderMesh_tip")
+
+[node name="FletchA" type="MeshInstance3D" parent="ArrowPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.1)
+material_override = SubResource("StandardMaterial3D_fletch")
+mesh = SubResource("BoxMesh_fletch")
+
+[node name="FletchB" type="MeshInstance3D" parent="ArrowPivot"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.1)
+material_override = SubResource("StandardMaterial3D_fletch")
+mesh = SubResource("BoxMesh_fletch")

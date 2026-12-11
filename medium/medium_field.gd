@@ -25,6 +25,17 @@ var _gust_speed: float = 0.0
 var _gust_timer: float = 8.0
 var _shift_timer: float = 20.0
 var _pending_injections: Array = []
+var _emitters_cache: Array = []
+var _emitter_refresh_timer: float = 0.0
+var _last_door_blockers: Array[AABB] = []
+## GDScript-side section timings (EMA ms) for _physics_process, exposed
+## via get_debug_stats so the wrapper cost around the native tick is
+## visible next to the native tick itself.
+var _gd_weather_ms: float = 0.0
+var _gd_blockers_ms: float = 0.0
+var _gd_inject_ms: float = 0.0
+var _gd_tick_ms: float = 0.0
+var _gd_heat_ms: float = 0.0
 
 
 func _ready() -> void:
@@ -144,6 +155,7 @@ func _scan_blockers() -> void:
 				_append_shape_aabb(shape_node as CollisionShape3D, _water_aabbs)
 	if _solver != null:
 		_collect_door_blockers()
+		_last_door_blockers = _door_blockers.duplicate()
 		_solver.call("set_blockers", _blockers, _water_aabbs, _door_blockers)
 	_scan_wind_zones()
 
@@ -184,19 +196,32 @@ func _shape_local_aabb(shape: Shape3D) -> AABB:
 
 
 func _physics_process(delta: float) -> void:
+	var t_mark := Time.get_ticks_usec()
 	_time += delta
 	_update_weather(delta)
+	var t_weather := Time.get_ticks_usec()
 	if _solver == null:
 		return
 	_blocker_refresh_timer += delta
 	if _blocker_refresh_timer >= 0.4:
 		_blocker_refresh_timer = 0.0
 		_collect_door_blockers()
-		_solver.call("set_blockers", _blockers, _water_aabbs, _door_blockers)
+		# Static blockers/water only change at scene scan; re-marshaling
+		# them to native every 0.4 s is wasted work while doors are idle.
+		if _door_blockers != _last_door_blockers:
+			_last_door_blockers = _door_blockers.duplicate()
+			_solver.call("set_blockers", _blockers, _water_aabbs, _door_blockers)
+	var t_blockers := Time.get_ticks_usec()
 	var injections: Array = []
 	injections.append_array(_pending_injections)
 	_pending_injections.clear()
-	for node in get_tree().get_nodes_in_group("medium_emitters"):
+	_emitter_refresh_timer += delta
+	if _emitter_refresh_timer >= 1.0 or _emitters_cache.is_empty():
+		_emitter_refresh_timer = 0.0
+		_emitters_cache = get_tree().get_nodes_in_group("medium_emitters")
+	for node in _emitters_cache:
+		if not is_instance_valid(node):
+			continue
 		var emitter := node as MediumEmitter
 		if emitter == null or not emitter.active:
 			continue
@@ -214,15 +239,23 @@ func _physics_process(delta: float) -> void:
 			"velocity": emitter.initial_velocity,
 			"heat": emitter.heat_rate * delta * envelope,
 		})
+	var t_inject := Time.get_ticks_usec()
 	_scent_accum += delta
 	if _scent_accum >= 0.5:
 		injections.append_array(_collect_scent_injections(_scent_accum))
 		_scent_accum = 0.0
 		var stats_variant: Variant = _solver.call("get_debug_stats")
 		if stats_variant is Dictionary:
-			_chunk_budget = clampi(int(stats_variant.get("active_chunks", 0)) / 28, 2, MAX_CHUNKS_PER_FRAME)
+			_chunk_budget = clampi(int(stats_variant.get("active_chunks", 0)) / 40, 2, MAX_CHUNKS_PER_FRAME)
 	_solver.call("tick", delta, injections, wind, _chunk_budget)
+	var t_tick := Time.get_ticks_usec()
 	_apply_heat_damage(delta)
+	var t_end := Time.get_ticks_usec()
+	_gd_weather_ms = lerpf(_gd_weather_ms, float(t_weather - t_mark) / 1000.0, 0.05)
+	_gd_blockers_ms = lerpf(_gd_blockers_ms, float(t_blockers - t_weather) / 1000.0, 0.05)
+	_gd_inject_ms = lerpf(_gd_inject_ms, float(t_inject - t_blockers) / 1000.0, 0.05)
+	_gd_tick_ms = lerpf(_gd_tick_ms, float(t_tick - t_inject) / 1000.0, 0.05)
+	_gd_heat_ms = lerpf(_gd_heat_ms, float(t_end - t_tick) / 1000.0, 0.05)
 
 
 func _scan_wind_zones() -> void:
@@ -352,6 +385,18 @@ func is_solid_at(pos: Vector3) -> bool:
 	return bool(_solver.call("is_solid_at", pos))
 
 
+## One-call puff sample: [velocity, heat, density] for a material.
+## Puff update needs all three at the same point; batching avoids three
+## GDScript-call round trips per puff per frame.
+func sample_puff_state(pos: Vector3, material_id: StringName) -> Array:
+	if _solver == null:
+		return [Vector3.ZERO, 0.0, 0.0]
+	var vel: Variant = _solver.call("sample_velocity", pos)
+	var heat := float(_solver.call("sample_heat", pos))
+	var density := float(_solver.call("sample_gas", pos, String(material_id)))
+	return [vel if vel is Vector3 else Vector3.ZERO, heat, density]
+
+
 func sample_visible_density(pos: Vector3) -> float:
 	if _solver == null:
 		return 0.0
@@ -391,6 +436,13 @@ func get_debug_stats() -> Dictionary:
 	if renderer != null:
 		stats["rebake_ms"] = float(renderer.get("_rebake_last_ms"))
 		stats["rebake_avg_ms"] = float(renderer.get("_rebake_avg_ms"))
+		stats["rebake_bake_ms"] = float(renderer.get("_bake_last_ms"))
+		stats["rebake_upload_ms"] = float(renderer.get("_upload_last_ms"))
+	stats["gd_weather_ms"] = _gd_weather_ms
+	stats["gd_blockers_ms"] = _gd_blockers_ms
+	stats["gd_inject_ms"] = _gd_inject_ms
+	stats["gd_tick_ms"] = _gd_tick_ms
+	stats["gd_heat_ms"] = _gd_heat_ms
 	stats["voxel_size"] = 0.25
 	stats["chunks_per_frame"] = _chunk_budget
 	return stats

@@ -154,6 +154,11 @@ func _record_footprint(body: CharacterBody3D, hit: Dictionary) -> void:
 		"visible": footprint_visible,
 		"time": Time.get_ticks_msec() / 1000.0,
 	})
+	# Wet/contaminated steps also deposit into the surface liquid mask.
+	if has_contaminant:
+		var liquid_sys := get_node_or_null("/root/SurfaceLiquid")
+		if liquid_sys != null:
+			liquid_sys.call("add_splat_liquid", pos_v, contaminant, 0.35 * contaminant_level, 0.16)
 	while _footprints.size() > MAX_FOOTPRINT_RECORDS:
 		_footprints.remove_at(0)
 	if footprint_visible:

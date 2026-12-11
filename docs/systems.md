@@ -81,10 +81,13 @@ read this when working on a specific system.
   Gameplay consumers: sight rays integrate optical depth, heat damages
   occupants, and `EntityAI` samples `scent_player` to investigate. Static
   geometry AABBs and water volumes rasterize as solid cells. Visuals are
-  pooled billboard puffs (`MediumPuffRenderer`) advected by the same field.
-  On top of that, `MediumVolumetricRenderer` raymarches a 48³ soft-encoded
+  pooled billboard puffs (`MediumPuffRenderer`, spawn chance tapers with
+  camera distance beyond 15 m and stops past 70 m, one combined
+  velocity/heat/density sample per puff, puffs integrated on alternate
+  frames, spawn scale/rise/spawn-chance tuned ×1.3/×0.7/×0.7) advected by the same field.
+  On top of that, `MediumVolumetricRenderer` raymarches a 32³ soft-encoded
   texture (smoke/fog/dense_gas extinction-weighted channels + heat, rebaked
-  around the camera every 1 s / 2.5 m of movement with prev/curr temporal
+  around the camera every 2 s / 2.5 m of movement with prev/curr temporal
   blending in the shader so updates don't pop) in a 24 m box with sun
   forward-scattering, noise detail, ambient term, and scene-depth clipping.
   Smoke lighting is baked per voxel by the native solver at rebake time
@@ -654,7 +657,10 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   ∝ √remaining fuel) as they burn and leave a char decal on burnout. The component `FireLight` is
   `top_level` and placed globally each tick (the component is a plain
   `Node`, which breaks the transform chain for child Node3Ds — otherwise
-  fire lights sit at the world origin). The flame visual is billboard quads
+  fire lights sit at the world origin); it starts hidden and is only
+  visible while burning (a visible energy-0 shadow omni per unburned
+  object otherwise stays in the renderer light list and tanks FPS when
+  a pour lays many deposit puddles). The flame visual is billboard quads
   (plain flame-temperature-colored rectangles pending real textures,
   emissive via HDR ×2.5 albedo/emission so they bloom):
   three anchored at the origin oscillating in height and skew (roll), plus
@@ -694,9 +700,27 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   beside the fuel can at spawn) is equippable; primary fire spits a
   single ballistic ember lobbed underhand from hip height (2.5 m/s with
   an upward bias off the aim direction, 0.3 s cooldown), igniting flammables
-  on contact like other spitting embers. Fuel puddles are poured by
-  holding LMB with the jerrycan equipped and chain-ignite (iridescent
-  procedural decal texture); standing in a water puddle refreshes wet feet
+  on contact like other spitting embers. The placeholder bow (beside the
+  tinderbox at spawn) is equippable: holding LMB nocks over 0.6 s
+  (releasing during the nock reverses the animation and cancels without
+  spending ammo), then draws over a further 2 s to full draw; movement is
+  capped at walk speed (Left Control multiplier) throughout the nock and
+  the draw, however long the draw is held. Releasing during the draw
+  consumes one arrow from inventory (20 carried at start, plus loose
+  arrow pickups by the bow) and looses a ballistic arrow at 5–22 m/s
+  scaled by draw^1.4. Arrows segment-raycast each physics tick: at 25%
+  draw or below they bounce off with no damage; above that they embed by
+  draw (10% of arrow length at half draw, 40% at full draw) and deal
+  30 × draw^1.4 damage to the first entity hit. Arrows embedded in static
+  geometry become pickable arrow WorldItems; arrows embedded in a moving
+  entity attach to it. Fuel is poured by holding LMB with the jerrycan
+  equipped: a continuous ballistic stream of droplets arcs from the can
+  spout to the aim point (~50% faster flow than the old tick-grown
+  circle), splatting the fuel mask where droplets land and depositing
+  into small burnable puddles along the trail (merge radius 0.22 m, so a
+  swept pour lays an elongated trail, not a growing disc); deposits
+  chain-ignite along the trail and burn down/evaporate/char per deposit
+  as before (iridescent procedural decal texture); standing in a water puddle refreshes wet feet
   and a blood puddle contaminates the feet with blood. Burn state and
   puddles (liquid id, radius, transform) serialize in saves.
 - Door locking/unlocking is through inventory item Use, not the hold-E menu.
@@ -753,19 +777,21 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   `contaminate_blood_feet()` ready). The last-acquired contaminant dominates
   print tint (blood > mud > water by recency, levels decay independently);
   entering water washes mud/blood off, leaving plain wet. A wet body also
-  sheds water drips (`DripDecals` autoload, pooled decals): body wetness is
-  a scalar that decays exponentially, and while moving fractional drip
-  credit accumulates at up to 16 clusters/s scaled by that scalar squared,
-  so shedding is heavy when soaked and tapers naturally as the player
-  dries. Clusters of 1–3 drips (1–2 cm diameter) land at semi-random
-  points inside the hitbox disc; standing still while wet starts a 3 s
-  timer after which a water puddle grows underfoot at a rate scaled by
-  the wetness scalar (about 19 s of growth from full saturation, ~22 s
-  total). Drips and water
-  puddles share one visibility mask — identical procedural water texture
-  and ORM, with runtime absorption: a drip landing inside a water puddle
-  or on another drip is dropped rather than double-darkening (Godot 4.7
-  `Decal` has no render priority). TODO: faster
+  sheds water drips into the surface liquid mask: body wetness is
+  a scalar that decays exponentially, and fractional drip credit
+  accumulates at up to 16 clusters/s scaled by that scalar squared,
+  whether moving or standing, so shedding is heavy when soaked and
+  tapers naturally as the player dries. Visible droplets (1–2 cm) fall
+  from semi-random heights/points inside the hitbox disc and splat on
+  landing with no absorption check — overlapping drips simply stack in
+  the mask and pool naturally. Surface liquids live in one native 2D mask per floor volume
+  (`SurfaceLiquidSolver` + `SurfaceLiquid` autoload +
+  `SurfaceLiquidVolume` quads): independent fuel/water/blood/generic
+  channels diffuse and evaporate in C++ (ping-pong buffers; empty
+  volumes skip the tick), render through thresholded
+  concentration smoothsteps (crisp edges, smooth merging), and are
+  snapshotted into saves. Puddles, drips, pours, and wet footprints
+  are splat sources into the mask. TODO: faster
   drying near heat sources. Entities notice visible trails via
   `EntityAI._poll_footprints` (with the smell poll): interest by contaminant
   (blood 1.0 > mud 0.6 > water 0.35 > dry-on-collecting 0.15) × recency

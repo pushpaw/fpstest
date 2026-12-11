@@ -131,6 +131,13 @@ func _build() -> void:
 	zone_col.shape = zone_shape
 	zone.add_child(zone_col)
 	root.add_child(zone)
+	# Surface liquid mask volume over the wing floor.
+	var liquid_vol := Node3D.new()
+	liquid_vol.name = "WingLiquidMask"
+	liquid_vol.set_script(load("res://world/surface_liquid_volume.gd"))
+	liquid_vol.set("volume_size", Vector3(24.0, 0.0, 16.0))
+	liquid_vol.position = Vector3(22.0, 0.0, 0.0)
+	root.add_child(liquid_vol)
 
 
 func _box(parent: Node3D, node_name: String, center: Vector3, size: Vector3, mat: Material) -> StaticBody3D:

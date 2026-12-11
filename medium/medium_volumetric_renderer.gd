@@ -2,8 +2,11 @@ class_name MediumVolumetricRenderer
 extends Node3D
 
 const VOLUME_SIZE := 24.0
-const RESOLUTION := 48
-const REBAKE_INTERVAL := 1.0
+## 32^3 (down from 48^3): native bake + upload cost scale with texel
+## count, so this cuts rebake cost to ~30% with softer haze detail
+## (smoke detail mainly comes from the puff renderer).
+const RESOLUTION := 32
+const REBAKE_INTERVAL := 2.0
 const MOVE_THRESHOLD := 2.5
 
 var _field: Node
@@ -20,6 +23,8 @@ var _box_min: Vector3 = Vector3.INF
 var _rebake_timer: float = 0.0
 var _rebake_last_ms: float = 0.0
 var _rebake_avg_ms: float = 0.0
+var _bake_last_ms: float = 0.0
+var _upload_last_ms: float = 0.0
 
 
 func _ready() -> void:
@@ -86,12 +91,16 @@ func _rebake(force: bool) -> void:
 		return
 	if _box_min == Vector3.INF or force:
 		_box_min = _snapped_box_min(camera.global_position)
+	var bake_start := Time.get_ticks_usec()
 	var data: Variant = _field.call("get_volume_texture_data", _box_min, Vector3.ONE * VOLUME_SIZE, RESOLUTION)
+	var bake_end := Time.get_ticks_usec()
+	_bake_last_ms = float(bake_end - bake_start) / 1000.0
 	if not (data is Array) or (data as Array).size() < 2:
 		return
 	var meshes: Array = data
 	if not (meshes[0] is PackedByteArray) or not (meshes[1] is PackedByteArray):
 		return
+	var upload_start := Time.get_ticks_usec()
 	var moved := _texture_box_min != _box_min
 	var new_rid := _upload_volume_texture(meshes[0] as PackedByteArray, _texture_prev_rid)
 	var new_b_rid := _upload_volume_texture(meshes[1] as PackedByteArray, _texture_b_prev_rid)
@@ -111,6 +120,7 @@ func _rebake(force: bool) -> void:
 	if meshes.size() >= 3 and meshes[2] is PackedByteArray:
 		_texture_light_rid = _upload_volume_texture(meshes[2] as PackedByteArray, _texture_light_rid, maxi(RESOLUTION / 2, 1))
 		_material.set_shader_parameter("volume_light_texture", _texture_light_rid)
+	_upload_last_ms = float(Time.get_ticks_usec() - upload_start) / 1000.0
 	_material.set_shader_parameter("volume_min", _box_min)
 	_mesh_instance.position = _box_min + Vector3.ONE * VOLUME_SIZE * 0.5
 	var elapsed_ms := float(Time.get_ticks_usec() - rebake_start) / 1000.0

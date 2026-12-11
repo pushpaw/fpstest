@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ItemInstance" format=3]
+
+[ext_resource type="Resource" path="res://items/definitions/arrow.tres" id="1_def"]
+[ext_resource type="Script" path="res://items/item_instance.gd" id="2_inst"]
+
+[resource]
+script = ExtResource("2_inst")
+definition = ExtResource("1_def")
+quantity = 20

@@ -1,5 +1,6 @@
 #include "register_types.hpp"
 #include "medium_solver.hpp"
+#include "surface_liquid_solver.hpp"
 
 #include <godot_cpp/core/class_db.hpp>
 #include <gdextension_interface.h>
@@ -12,6 +13,7 @@ void register_medium_types(ModuleInitializationLevel p_level) {
 		return;
 	}
 	ClassDB::register_class<MediumSolver>();
+	ClassDB::register_class<SurfaceLiquidSolver>();
 }
 
 void unregister_medium_types(ModuleInitializationLevel p_level) {

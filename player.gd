@@ -41,6 +41,7 @@ const CAMERA_KEEP_OUT_DISTANCE := 0.1
 @onready var camera: Camera3D = $Camera
 @onready var collision: CollisionShape3D = $Collision
 @onready var _equipment_component: EquipmentComponent = get_node_or_null("Equipment") as EquipmentComponent
+@onready var _interactor: Node = get_node_or_null("Interactor")
 
 var _pitch: float = 0.0
 var _crouch_amount: float = 0.0
@@ -59,9 +60,6 @@ var _is_submerged: bool = false
 
 const WET_HALF_LIFE_SECONDS := 45.0
 const WET_EPSILON := 0.02
-const DRIP_STILL_DELAY := 3.0
-const DRIP_GROW_RATE := 0.7
-const DRIP_MOVE_SPEED_MIN := 0.15
 const DRIP_MAX_CLUSTERS_PER_SECOND := 16.0
 const DRIP_RATE_EXPONENT := 2.0
 
@@ -73,8 +71,6 @@ var _wet_time: float = -1.0
 var _mud_time: float = -1.0
 var _blood_time: float = -1.0
 var _drip_credit: float = 0.0
-var _still_wet_time: float = 0.0
-var _standing_puddle: Puddle
 var _water_liquid: PuddleLiquid
 var _swim_stow_active: bool = false
 var _shape: CylinderShape3D
@@ -138,6 +134,10 @@ func set_external_speed_multiplier(value: float) -> void:
 
 func get_crouch_amount() -> float:
 	return _crouch_amount
+
+
+func _is_bow_occupied() -> bool:
+	return _interactor != null and _interactor.has_method("is_bow_occupied") and bool(_interactor.call("is_bow_occupied"))
 
 func get_eye_height() -> float:
 	return _eye_height
@@ -384,10 +384,15 @@ func _physics_process(delta: float) -> void:
 	# combined multiplier is snapshotted while grounded and frozen for the
 	# whole airborne period, so mid-air stance changes do not alter air control.
 	var walk_multiplier := walk_speed_multiplier if Input.is_action_pressed("walk") else 1.0
+	var bow_occupied := _is_bow_occupied()
+	if bow_occupied:
+		walk_multiplier = walk_speed_multiplier
 	var crouch_multiplier := lerpf(1.0, crouch_speed_multiplier, _crouch_amount)
 	if grounded:
 		_airborne_speed_multiplier = walk_multiplier * crouch_multiplier
 	var speed_limit := max_speed * _airborne_speed_multiplier * external_speed_multiplier
+	if bow_occupied:
+		speed_limit = minf(speed_limit, max_speed * walk_speed_multiplier * crouch_multiplier * external_speed_multiplier)
 	if _in_water:
 		speed_limit *= 0.5
 	var horizontal := Vector2(velocity.x, velocity.z)
@@ -545,14 +550,12 @@ func _update_wetness(delta: float) -> void:
 
 
 ## Body wetness is stored as a scalar level with exponential decay in
-## _update_wetness. This normalized scalar drives water shedding: moving
-## drip emission is a continuous rate proportional to its square, so a
-## soaked player sheds many clusters per second and emission tapers
-## naturally as they dry. Standing still wet for DRIP_STILL_DELAY
-## seconds then grows a water puddle underfoot (growth also scaled by
-## the scalar) to full size while the player remains wet. Drips land
-## within the hitbox disc and are absorbed by existing water (see
-## DripDecals).
+## _update_wetness. This normalized scalar drives water shedding at a
+## continuous rate proportional to its square, whether moving or
+## standing: a soaked player sheds many clusters per second and
+## emission tapers naturally as they dry. Visible droplets fall from
+## semi-random points in the hitbox disc and splat into the mask on
+## landing (see DripDecals).
 func _body_wetness_scalar() -> float:
 	return clampf((_wet_body_level - WET_EPSILON) / (1.0 - WET_EPSILON), 0.0, 1.0)
 
@@ -560,28 +563,17 @@ func _body_wetness_scalar() -> float:
 func _update_dripping(delta: float) -> void:
 	if _dead or not is_on_floor() or _wet_body_level <= WET_EPSILON:
 		_drip_credit = 0.0
-		_still_wet_time = 0.0
-		_standing_puddle = null
 		return
-	var hspeed := Vector2(velocity.x, velocity.z).length()
 	var wet_scalar := _body_wetness_scalar()
-	if hspeed > DRIP_MOVE_SPEED_MIN:
-		_still_wet_time = 0.0
-		_standing_puddle = null
-		var drip_rate := DRIP_MAX_CLUSTERS_PER_SECOND * pow(wet_scalar, DRIP_RATE_EXPONENT)
-		_drip_credit += drip_rate * delta
-		var spawns := 0
-		while _drip_credit >= 1.0 and spawns < 4:
-			_drip_credit -= 1.0
-			spawns += 1
-			_spawn_drip_cluster()
-		if _drip_credit > 1.0:
-			_drip_credit = 1.0
-	else:
-		_drip_credit = 0.0
-		_still_wet_time += delta
-		if _still_wet_time >= DRIP_STILL_DELAY:
-			_grow_standing_puddle(delta)
+	var drip_rate := DRIP_MAX_CLUSTERS_PER_SECOND * pow(wet_scalar, DRIP_RATE_EXPONENT)
+	_drip_credit += drip_rate * delta
+	var spawns := 0
+	while _drip_credit >= 1.0 and spawns < 4:
+		_drip_credit -= 1.0
+		spawns += 1
+		_spawn_drip_cluster()
+	if _drip_credit > 1.0:
+		_drip_credit = 1.0
 
 
 func _spawn_drip_cluster() -> void:
@@ -598,35 +590,6 @@ func _spawn_drip_cluster() -> void:
 	var pos: Vector3 = hit.get("position", candidate)
 	var normal: Vector3 = hit.get("normal", Vector3.UP)
 	system.call("spawn_cluster", pos, normal, rotation.y)
-
-
-func _grow_standing_puddle(delta: float) -> void:
-	if _water_liquid == null:
-		return
-	if _standing_puddle != null and not is_instance_valid(_standing_puddle):
-		_standing_puddle = null
-	if _standing_puddle == null:
-		for node in get_tree().get_nodes_in_group("puddles"):
-			var existing := node as Puddle
-			if existing == null or existing.liquid == null or existing.liquid.id != &"water":
-				continue
-			var flat := Vector2(existing.global_position.x - global_position.x, existing.global_position.z - global_position.z)
-			if flat.length() < maxf(existing.radius, 0.3) + 0.25:
-				_standing_puddle = existing
-				break
-	if _standing_puddle == null:
-		var hit := _raycast_ground(global_position)
-		if hit.is_empty():
-			return
-		var puddle := Puddle.new()
-		puddle.liquid = _water_liquid
-		puddle.radius = Puddle.START_RADIUS
-		get_tree().current_scene.add_child(puddle)
-		var pos: Vector3 = hit.get("position", global_position)
-		puddle.global_position = pos + Vector3.UP * 0.01
-		puddle.align_to_surface(hit.get("normal", Vector3.UP), rotation.y + PI)
-		_standing_puddle = puddle
-	_standing_puddle.add_liquid(DRIP_GROW_RATE * delta * _body_wetness_scalar())
 
 
 func _raycast_ground(at: Vector3) -> Dictionary:

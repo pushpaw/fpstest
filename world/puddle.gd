@@ -16,12 +16,16 @@ var surface_yaw: float = 0.0
 var combustible: CombustibleComponent
 
 var _decal: Decal
+var _mask_rendered: bool = false
 var _evap_base_radius: float = 0.0
 var _evap_base_fuel: float = 0.0
 var _char_radius: float = 0.0
 var _charred: bool = false
 
 static var _textures: Dictionary = {}
+## Cached player ref: _physics_process runs per puddle per tick, so a
+## group lookup per puddle adds up when a pour lays many deposits.
+static var _player_node: Node3D
 static var _orm_texture: ImageTexture
 static var _char_texture_cache: ImageTexture
 
@@ -47,13 +51,20 @@ func _ready() -> void:
 		combustible.spread_radius = liquid.spread_radius
 		combustible.visual_size = 0.5
 		add_child(combustible)
+	# Render through the surface liquid mask when a volume covers this
+	# puddle; the local decal remains as fallback outside volumes.
+	# Mask detection is deferred: creators position the puddle after
+	# add_child, so _ready would still see the origin here.
+	call_deferred("_initial_mask_splat")
 
 
 func _physics_process(_delta: float) -> void:
 	if liquid == null:
 		return
 	_update_burn_evaporation()
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if _player_node == null or not is_instance_valid(_player_node):
+		_player_node = get_tree().get_first_node_in_group("player") as Node3D
+	var player := _player_node
 	if player == null or not _player_inside(player):
 		return
 	match liquid.id:
@@ -67,8 +78,9 @@ func _physics_process(_delta: float) -> void:
 
 ## While burning, the fuel decal shrinks with remaining fuel (area
 ## proportional to fuel), so the puddle visibly evaporates as it burns.
-## On burnout the decal swaps to a dark char mark at the ignition
-## footprint and stays.
+## On burnout it leaves a char mark at the ignition footprint and
+## stays (mask generic channel when mask-rendered, decal texture
+## swap otherwise).
 func _update_burn_evaporation() -> void:
 	if combustible == null:
 		return
@@ -76,10 +88,15 @@ func _update_burn_evaporation() -> void:
 		_charred = true
 		if _char_radius <= 0.0:
 			_char_radius = radius
-		radius = _char_radius
-		_decal.texture_albedo = _make_char_texture()
-		_decal.visible = true
-		_update_decal_size()
+		if _mask_rendered:
+			var sys := get_node_or_null("/root/SurfaceLiquid")
+			if sys != null:
+				sys.call("add_splat", global_position, 3, 1.1, _char_radius)
+		else:
+			radius = _char_radius
+			_decal.texture_albedo = _make_char_texture()
+			_decal.visible = true
+			_update_decal_size()
 		return
 	if not combustible.ignited or combustible.is_spent:
 		return
@@ -89,8 +106,51 @@ func _update_burn_evaporation() -> void:
 		_char_radius = radius * 0.9
 	if _evap_base_fuel > 0.0:
 		var frac := clampf(combustible.fuel_remaining / _evap_base_fuel, 0.0, 1.0)
+		var prev_radius := radius
 		radius = _evap_base_radius * sqrt(frac)
 		_update_decal_size()
+		if _mask_rendered and prev_radius > radius:
+			var sys2 := get_node_or_null("/root/SurfaceLiquid")
+			if sys2 != null:
+				var denom := maxf(liquid.max_radius * liquid.max_radius, 0.0001)
+				var delta_conc := _mask_peak_factor() * ((prev_radius * prev_radius) - (radius * radius)) / denom
+				sys2.call("add_splat", global_position, 0, -delta_conc, prev_radius)
+
+
+func _mask_peak_factor() -> float:
+	if liquid == null:
+		return 0.8
+	match liquid.id:
+		&"fuel":
+			return 1.2
+		&"blood":
+			return 1.0
+	return 0.8
+
+
+func _initial_mask_splat() -> void:
+	var sys := get_node_or_null("/root/SurfaceLiquid")
+	if sys == null or liquid == null:
+		return
+	if not _mask_rendered:
+		if not bool(sys.call("has_volume_at", global_position)):
+			return
+		_mask_rendered = true
+		_decal.visible = false
+	var peak := _mask_peak_factor() * clampf(radius / maxf(liquid.max_radius, 0.001), 0.0, 1.0)
+	sys.call("add_splat_liquid", global_position, liquid.id, peak, maxf(radius, 0.05))
+
+
+func _sync_mask_delta(old_radius: float) -> void:
+	if not _mask_rendered or liquid == null:
+		return
+	var sys := get_node_or_null("/root/SurfaceLiquid")
+	if sys == null:
+		return
+	var denom := maxf(liquid.max_radius * liquid.max_radius, 0.0001)
+	var delta_conc := _mask_peak_factor() * ((radius * radius) - (old_radius * old_radius)) / denom
+	if delta_conc != 0.0:
+		sys.call("add_splat_liquid", global_position, liquid.id, delta_conc, maxf(old_radius, 0.05))
 
 
 static func _make_char_texture() -> ImageTexture:
@@ -135,6 +195,8 @@ func add_liquid(amount: float) -> void:
 	var old_radius := radius
 	radius = minf(liquid.max_radius, sqrt(maxf(radius * radius + amount * GROWTH_AREA_PER_UNIT, 0.0)))
 	_update_decal_size()
+	if _mask_rendered:
+		_sync_mask_delta(old_radius)
 	if combustible != null:
 		var new_max := _fuel_for_radius()
 		if combustible.ignited:

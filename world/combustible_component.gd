@@ -181,6 +181,11 @@ func _build_visuals() -> void:
 	_light.top_level = true
 	add_child(_light)
 	_light.position = Vector3.UP * visual_size * 0.8
+	# Hidden until actually burning: _update_visuals only runs once
+	# ignited/spent, so a visible-but-energy-0 shadow-casting omni per
+	# unburned object (e.g. every fuel deposit puddle) otherwise stays
+	# in the renderer light list indefinitely.
+	_light.visible = false
 
 
 ## Drive the flame billboards from an external flame source (e.g. a lit
