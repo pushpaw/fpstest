@@ -13,3 +13,6 @@ bounce_restitution = 0.05
 collision_sound = ExtResource("1_13sed")
 footstep_gain_db = -6.0
 footstep_sounds = Array[ExtResource("2_4sf1g")]([ExtResource("3_i4ta8"), ExtResource("4_g5s2u")])
+flammability = 1.2
+burn_rate = 1.8
+density_kg_m3 = 250.0

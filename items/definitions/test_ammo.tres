@@ -1,6 +1,6 @@
-[gd_resource type="Resource" script_class="ItemDefinition" format=3]
+[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://p6w16klccl60"]
 
-[ext_resource type="Script" path="res://items/item_definition.gd" id="1_item"]
+[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_item"]
 
 [resource]
 script = ExtResource("1_item")
@@ -11,3 +11,4 @@ max_stack = 999
 tags = Array[StringName]([&"ammo", &"test"])
 color = Color(0.9, 0.75, 0.3, 1)
 world_size = 0.03
+density_kg_m3 = 1800.0

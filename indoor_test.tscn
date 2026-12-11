@@ -22,8 +22,8 @@
 [ext_resource type="Script" uid="uid://dwmggv6uyjlps" path="res://inventory/inventory_ui.gd" id="16_2cqfq"]
 [ext_resource type="Resource" uid="uid://bcbeq35bmmlo3" path="res://items/throw/default_trajectory.tres" id="16_h8e4i"]
 [ext_resource type="Resource" uid="uid://byj7y3yfnm3gq" path="res://items/throw/impact_flash.tres" id="17_4lmeg"]
-[ext_resource type="Script" uid="uid://dnpcmwqqnqb0l" path="res://medium/medium_emitter.gd" id="23_3hyoc"]
 [ext_resource type="Resource" path="res://world/materials/glass.tres" id="24_5cqj1"]
+[ext_resource type="Script" uid="uid://d1o5konj4ler0" path="res://world/gas_fill_volume.gd" id="24_wrbri"]
 [ext_resource type="PackedScene" uid="uid://f3m6l3lbt8hj" path="res://entities/rat.tscn" id="25_0odxb"]
 [ext_resource type="Script" uid="uid://cvjw20qvv3o34" path="res://environment/environment_zone.gd" id="28_3hyoc"]
 [ext_resource type="PackedScene" uid="uid://b7p0rtd00rw40" path="res://doors/teleport_doorway_back.tscn" id="29_qsp4k"]
@@ -743,13 +743,6 @@ mesh = SubResource("BoxMesh_bqw76")
 [node name="Collision" type="CollisionShape3D" parent="IndoorRoom/@StaticBody3D@23829" unique_id=1836114265]
 shape = SubResource("BoxShape3D_q7iq3")
 
-[node name="FloorFogSource" type="Node3D" parent="IndoorRoom" unique_id=1637790954]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
-script = ExtResource("23_3hyoc")
-material_id = "ground_fog"
-emission_rate = 2.5
-radius = 2.5
-
 [node name="_StaticBody3D_23824" type="StaticBody3D" parent="IndoorRoom" unique_id=503495591]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 2.4, 10)
 collision_layer = 4
@@ -791,6 +784,10 @@ mesh = SubResource("BoxMesh_xk7de")
 
 [node name="Collision" type="CollisionShape3D" parent="IndoorRoom/@StaticBody3D@23950" unique_id=33006880]
 shape = SubResource("BoxShape3D_8n1sj")
+
+[node name="FloorFogVolume" type="Node3D" parent="IndoorRoom" unique_id=808237612]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.275, 0)
+script = ExtResource("24_wrbri")
 
 [node name="Torch5" parent="." unique_id=1342490670 instance=ExtResource("7_5vw27")]
 transform = Transform3D(1, 0, 0, 0, 0.9286646, -0.37092048, 0, 0.37092048, 0.9286646, -6.0145416, 2.1, -9.5)

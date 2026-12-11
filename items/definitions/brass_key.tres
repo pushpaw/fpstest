@@ -14,3 +14,4 @@ key_id = &"brass"
 color = Color(0.75, 0.6, 0.25, 1)
 world_scene = ExtResource("2_world")
 world_size = 0.12
+density_kg_m3 = 3000.0

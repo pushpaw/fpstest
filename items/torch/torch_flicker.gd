@@ -4,7 +4,7 @@ extends OmniLight3D
 ## flicker in sync. Color temperature is set here because Godot does not
 ## persist light_temperature in .tscn files.
 
-const BASE_ENERGY := 1.5
+const BASE_ENERGY := 1.2
 ## ~3200 K blackbody as linear RGB (warm yellow). Applied at runtime because
 ## light_temperature does not drive render color in this build.
 const FLAME_COLOR := Color(1.0, 0.52, 0.17)

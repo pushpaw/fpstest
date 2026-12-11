@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
+albedo_color = Color(0.42, 0.27, 0.16, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lid"]
+albedo_color = Color(0.25, 0.16, 0.09, 1)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="BoxMesh_body"]
+size = Vector3(0.05, 0.08, 0.03)
+
+[sub_resource type="BoxMesh" id="BoxMesh_lid"]
+size = Vector3(0.054, 0.014, 0.034)
+
+[node name="TinderboxWorld" type="Node3D"]
+
+[node name="Body" type="MeshInstance3D" parent="."]
+material_override = SubResource("StandardMaterial3D_body")
+mesh = SubResource("BoxMesh_body")
+
+[node name="Lid" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.047, 0)
+material_override = SubResource("StandardMaterial3D_lid")
+mesh = SubResource("BoxMesh_lid")

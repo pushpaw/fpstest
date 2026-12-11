@@ -13,7 +13,7 @@
 [resource]
 script = ExtResource("1_profile")
 sight_range = 30.0
-sight_angle_degrees = 75.0
+sight_angle_degrees = 50.0
 vision_range_factor = 300.0
 investigate_ignored_tags = Array[StringName]([&"rat"])
 alarm_bark_id = "aah"

@@ -108,7 +108,7 @@ func _light_contribution(light: Light3D, point: Vector3, exclude: Array, normal:
 		var spot := light as SpotLight3D
 		var to_light := spot.global_position - point
 		var distance := to_light.length()
-		if distance < 0.0001 or distance > spot.spot_range:
+		if distance < 0.0001:
 			return 0.0
 		var forward := -spot.global_transform.basis.z.normalized()
 		var angle := forward.angle_to(-to_light / distance)
@@ -133,13 +133,23 @@ func _light_contribution(light: Light3D, point: Vector3, exclude: Array, normal:
 		return omni_energy
 	return 0.0
 
-## Soft range falloff so distant sources drop below MIN_CONTRIBUTION and are skipped.
+## Soft range falloff. Within range this is the established quartic
+## window; beyond it an exponential tail keeps distant sources
+## contributing faintly instead of cutting off hard at light_range
+## (many far torches can then sum to meaningful visibility light).
+## The tail (0.35 * exp(-d / (0.55 * range))) is set so it never exceeds
+## the window inside range — it only takes over near/past the edge.
+## Callers still skip contributions below MIN_CONTRIBUTION.
 func _distance_attenuation(distance: float, light_range: float) -> float:
-	if light_range <= 0.0 or distance >= light_range:
+	if light_range <= 0.0:
 		return 0.0
 	var normalized := distance / light_range
-	var window := maxf(1.0 - normalized * normalized * normalized * normalized, 0.0)
-	return window * window
+	var window := 0.0
+	if normalized < 1.0:
+		window = maxf(1.0 - normalized * normalized * normalized * normalized, 0.0)
+		window *= window
+	var tail := 0.35 * exp(-distance / (0.55 * light_range))
+	return maxf(window, tail)
 
 func _is_occluded(from: Vector3, to: Vector3, exclude: Array) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(from, to)

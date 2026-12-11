@@ -39,6 +39,7 @@ var _visual_root: Node3D
 var _head_pivot: Node3D
 var _npc_camera: Camera3D
 var _vision_cone: MeshInstance3D
+var _vision_cone_peripheral: MeshInstance3D
 var _death_pivot: Node3D
 var _death_player: AnimationPlayer
 
@@ -118,10 +119,16 @@ func _apply_humanoid_body() -> void:
 	_head_pivot = body.get_node_or_null("Visual/HeadPivot") as Node3D
 	_npc_camera = body.get_node_or_null("Visual/HeadPivot/NpcCamera") as Camera3D
 	var sight_range := 9.0
+	var foveal_degrees := definition.camera_fov
+	var peripheral_degrees := 240.0
+	var peripheral_acuity := 0.45
 	if _npc_camera != null:
 		var fov := definition.camera_fov
 		if definition.ai_profile != null:
 			fov = definition.ai_profile.sight_angle_degrees
+			foveal_degrees = fov
+			peripheral_degrees = definition.ai_profile.peripheral_angle_degrees
+			peripheral_acuity = definition.ai_profile.peripheral_acuity
 			sight_range = definition.ai_profile.sight_range
 		_npc_camera.fov = clampf(fov, 1.0, 179.0)
 	var material := StandardMaterial3D.new()
@@ -130,30 +137,85 @@ func _apply_humanoid_body() -> void:
 	for mesh in body.find_children("*", "MeshInstance3D", true, false):
 		(mesh as MeshInstance3D).material_override = material
 	if _npc_camera != null:
-		_build_vision_cone(_npc_camera, _npc_camera.fov, sight_range)
+		_build_vision_cones(_npc_camera, foveal_degrees, peripheral_degrees, peripheral_acuity, sight_range)
 
-func _build_vision_cone(camera: Camera3D, fov_degrees: float, sight_range: float) -> void:
+## Debug vision cones: foveal cone at full sight range and a wider,
+## shorter peripheral cone at half the foveal opacity. Both fade alpha
+## linearly to zero at far range (vertex colors along the cone).
+func _build_vision_cones(camera: Camera3D, foveal_degrees: float, peripheral_degrees: float, peripheral_acuity: float, sight_range: float) -> void:
+	_vision_cone = _make_vision_cone(camera, "VisionConeFovea", foveal_degrees, sight_range, Color(1.0, 1.0, 0.2, 0.15), 24)
+	var peripheral_range := maxf(sight_range * peripheral_acuity, 0.1)
+	_vision_cone_peripheral = _make_vision_cone(camera, "VisionConePeripheral", peripheral_degrees, peripheral_range, Color(1.0, 0.55, 0.15, 0.075), 48)
+
+
+func _make_vision_cone(camera: Camera3D, node_name: String, total_degrees: float, length: float, color: Color, segments: int) -> MeshInstance3D:
 	var cone := MeshInstance3D.new()
-	cone.name = "VisionCone"
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.0
-	mesh.bottom_radius = tan(deg_to_rad(clampf(fov_degrees, 1.0, 179.0) * 0.5)) * maxf(sight_range, 0.1)
-	mesh.height = maxf(sight_range, 0.1)
-	mesh.radial_segments = 32
-	cone.mesh = mesh
+	cone.name = node_name
+	cone.mesh = _cone_mesh(total_degrees, length, color, segments)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color(1.0, 1.0, 0.0, 0.05)
+	material.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	material.vertex_color_use_as_albedo = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.no_depth_test = false
 	cone.material_override = material
 	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cone.position = Vector3(0.0, 0.0, -mesh.height * 0.5)
-	cone.rotation.x = PI * 0.5
 	cone.visible = false
 	camera.add_child(cone)
-	_vision_cone = cone
+	return cone
+
+
+## Cone surface from the apex along -Z: ring centers sit at axial depth
+## s*cos(half-angle), so cones wider than 180° correctly fold backward.
+func _cone_mesh(total_degrees: float, length: float, color: Color, segments: int) -> ArrayMesh:
+	var half := deg_to_rad(clampf(total_degrees, 1.0, 359.0) * 0.5)
+	var rings := 4
+	var ring_points: Array = []
+	for ring in range(1, rings + 1):
+		var t := float(ring) / float(rings)
+		var s := t * length
+		var center := Vector3(0.0, 0.0, -s * cos(half))
+		var radius := s * sin(half)
+		var pts: Array[Vector3] = []
+		for j in segments:
+			var a := float(j) / float(segments) * TAU
+			pts.append(center + Vector3(cos(a) * radius, sin(a) * radius, 0.0))
+		ring_points.append(pts)
+	var apex_col := Color(color.r, color.g, color.b, color.a)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ring_idx in ring_points.size():
+		var pts: Array = ring_points[ring_idx]
+		var t := float(ring_idx + 1) / float(rings)
+		var col := Color(color.r, color.g, color.b, color.a * (1.0 - t))
+		for j in segments:
+			var j2 := (j + 1) % segments
+			if ring_idx == 0:
+				st.set_color(apex_col)
+				st.add_vertex(Vector3.ZERO)
+				st.set_color(col)
+				st.add_vertex(pts[j])
+				st.set_color(col)
+				st.add_vertex(pts[j2])
+			else:
+				var prev: Array = ring_points[ring_idx - 1]
+				var pt := float(ring_idx) / float(rings)
+				var pcol := Color(color.r, color.g, color.b, color.a * (1.0 - pt))
+				st.set_color(pcol)
+				st.add_vertex(prev[j])
+				st.set_color(pcol)
+				st.add_vertex(prev[j2])
+				st.set_color(col)
+				st.add_vertex(pts[j2])
+				st.set_color(pcol)
+				st.add_vertex(prev[j])
+				st.set_color(col)
+				st.add_vertex(pts[j2])
+				st.set_color(col)
+				st.add_vertex(pts[j])
+	st.generate_normals()
+	return st.commit()
 
 func _setup_barks() -> void:
 	if definition == null or not definition.timed_barks or definition.bark_set == null or definition.bark_set.barks.is_empty():
@@ -258,6 +320,18 @@ func set_head_pitch_degrees(value: float) -> void:
 		_head_pivot.rotation.x = deg_to_rad(value)
 
 
+func get_head_yaw_degrees() -> float:
+	return rad_to_deg(_head_pivot.rotation.y) if _head_pivot != null else 0.0
+
+
+func get_head_pitch_degrees() -> float:
+	return rad_to_deg(_head_pivot.rotation.x) if _head_pivot != null else 0.0
+
+
+func get_head_pivot_global_position() -> Vector3:
+	return _head_pivot.global_position if _head_pivot != null else global_position
+
+
 func look_at_point(point: Vector3) -> void:
 	if _head_pivot == null:
 		return
@@ -291,6 +365,8 @@ func reset_head_look() -> void:
 func set_vision_debug_visible(value: bool) -> void:
 	if _vision_cone != null:
 		_vision_cone.visible = value
+	if _vision_cone_peripheral != null:
+		_vision_cone_peripheral.visible = value
 
 func get_interactable_name() -> String:
 	if definition != null:
@@ -387,6 +463,17 @@ func _mark_dead() -> void:
 	_shutdown_footsteps()
 	_set_death_interaction()
 	_setup_death_pose()
+	if definition != null and definition.flammability > 0.0 and get_node_or_null("Combustible") == null:
+		var comp := CombustibleComponent.new()
+		comp.name = "Combustible"
+		comp.flammability = definition.flammability
+		comp.fuel_amount = definition.fuel_amount
+		comp.burn_rate = definition.burn_rate
+		# Corpses are wet/fleshy: far harder to ignite than the living body.
+		comp.flammability = definition.flammability * 0.15
+		comp.spread_radius = 1.2
+		comp.visual_size = 0.7
+		add_child(comp)
 
 func _shutdown_ai() -> void:
 	if _ai != null:

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="PuddleLiquid" format=3 uid="uid://cvwfj3qxllidf"]
+
+[ext_resource type="Script" uid="uid://vm3304kjcn74" path="res://world/puddle_liquid.gd" id="1_fuelliq"]
+
+[resource]
+script = ExtResource("1_fuelliq")
+id = &"fuel"
+flammable = true
+fuel_amount = 14.0

@@ -107,7 +107,7 @@ private:
 	static constexpr double CELL_SIZE = 0.25;
 	static constexpr double CHUNK_SIZE = 4.0;
 	static constexpr int CHUNK_CELLS = 16;
-	static constexpr int DOMAIN_DX = 13;
+	static constexpr int DOMAIN_DX = 16;
 	static constexpr int DOMAIN_DY = 9;
 	static constexpr int DOMAIN_DZ = 13;
 	static constexpr int DOMAIN_MIN_X = -6;

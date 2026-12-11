@@ -46,6 +46,14 @@ func _ready() -> void:
 		item = item.duplicate(true) as ItemInstance
 		_apply_world_properties()
 	_apply_visual_color()
+	if item != null and item.definition != null and item.definition.flammability > 0.0:
+		var comp := CombustibleComponent.new()
+		comp.flammability = item.definition.flammability
+		comp.fuel_amount = item.definition.fuel_amount
+		comp.burn_rate = item.definition.burn_rate
+		comp.spread_radius = 1.0
+		comp.visual_size = clampf(item.definition.world_size * 1.2, 0.25, 0.7)
+		add_child(comp)
 	if interaction != null:
 		var component := InteractionComponent.new()
 		component.name = "Interaction"
@@ -244,6 +252,20 @@ func get_mass_kg() -> float:
 		return item.definition.mass_kg
 	return MassUtil.mass_from_shape(get_collision_shape())
 
+## Buoyancy density: explicit definition density wins, then the assigned
+## world material's density, then mass / collision volume, else neutral.
+func get_density_kg_m3() -> float:
+	if item != null and item.definition != null and item.definition.density_kg_m3 > 0.0:
+		return item.definition.density_kg_m3
+	var assigned := WorldMaterials.query_assigned(self)
+	if assigned != null and assigned.density_kg_m3 > 0.0:
+		return assigned.density_kg_m3
+	var volume := MassUtil.volume_of_shape(get_collision_shape())
+	var mass := get_mass_kg()
+	if volume > 0.0 and mass > 0.0:
+		return clampf(mass / volume, 50.0, 20000.0)
+	return 1000.0
+
 func get_bounce_restitution() -> float:
 	if item != null and item.definition != null:
 		return item.definition.bounce_restitution
@@ -336,6 +358,28 @@ func get_drop_position(exclude: Array[RID] = []) -> Vector3:
 func snap_to_surface(exclude: Array[RID] = []) -> void:
 	var collision := get_node_or_null("Collision") as CollisionShape3D
 	DropUtil.snap_to_surface(self, collision, drop_collision_mask, drop_distance, exclude)
+	_apply_float_rest()
+
+## If this item floats (density < water) and the water here is deep
+## enough for its draft, rest it at floating depth instead of the floor.
+func _apply_float_rest() -> void:
+	var density := get_density_kg_m3()
+	if density >= 1000.0:
+		return
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return
+	var water := WorldMaterials.query_water_body_at(space, global_position)
+	if water == null:
+		return
+	var top := float(water.call("get_water_top_y"))
+	var half_h := get_collision_extents().y
+	if half_h <= 0.001:
+		half_h = item.definition.world_size * 0.5 if item != null and item.definition != null else 0.05
+	var draft := 2.0 * half_h * clampf(density / 1000.0, 0.0, 1.0)
+	if top - (global_position.y - half_h) < draft:
+		return
+	global_position.y = top - draft + half_h
 
 ## Used before releasing a held item to make sure it will not end up inside the
 ## player's body.

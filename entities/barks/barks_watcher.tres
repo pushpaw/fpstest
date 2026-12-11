@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BarkSet" format=3 uid="uid://xqf0vvmiy8tb"]
+
+[ext_resource type="Script" uid="uid://bs5y575gr40eb" path="res://entities/bark_set.gd" id="1_set"]
+[ext_resource type="Script" uid="uid://c17ox64ntvlvu" path="res://entities/bark_line.gd" id="2_barkline"]
+[ext_resource type="Resource" uid="uid://dnf63ilir2lfx" path="res://entities/barks/huh_bark.tres" id="3_huh"]
+
+[sub_resource type="Resource" id="BarkLine_intruder"]
+script = ExtResource("2_barkline")
+id = &"intruder"
+translations = {
+"en": "INTRUDER!"
+}
+
+[resource]
+script = ExtResource("1_set")
+barks = Array[ExtResource("2_barkline")]([SubResource("BarkLine_intruder"), ExtResource("3_huh")])

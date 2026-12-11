@@ -47,6 +47,14 @@ var _last_kill_by_me: bool = false
 var _saw_kill_time: float = -INF
 var _hostile_target: Node3D
 var _hostile_last_position: Vector3
+var _watcher_alert: bool = false
+var _watcher_last_seen: float = -INF
+var _watcher_last_pos: Vector3 = Vector3.ZERO
+var _peripheral_stimuli: Array = []
+var _attention_slew_ready_at: float = 0.0
+var _head_override_pos: Vector3 = Vector3.ZERO
+var _head_override_until: float = -INF
+var _head_override_stimulus_id: int = 0
 var _weapon_controller: AIWeaponComponent
 var _climb_component: ClimbComponent
 var _npc_interactor: NpcInteractor
@@ -74,6 +82,7 @@ func setup(body: CharacterBody3D, profile: AIProfile, max_speed: float, accelera
 	_perception.target_visible.connect(_on_target_visible)
 	_perception.target_seen.connect(_on_target_seen)
 	_perception.stimulus_heard.connect(_on_stimulus_heard)
+	_perception.peripheral_stimulus.connect(_on_peripheral_stimulus)
 	# A finished conversation is a big familiarity event. The autoload may be
 	# absent in stripped test scenes, so connect defensively.
 	var conversations := get_node_or_null("/root/ConversationManager")
@@ -95,6 +104,10 @@ func _physics_process(delta: float) -> void:
 		_halt(delta)
 		return
 	_perception.update(now(), delta)
+	if _profile.watcher_mode:
+		_tick_watcher(delta)
+		_halt(delta)
+		return
 	_novelty.update(now(), delta)
 	_poll_hostile_kill()
 	_check_alert_timeout()
@@ -113,6 +126,7 @@ func _physics_process(delta: float) -> void:
 	_moving = false
 	if _current != null:
 		_current.tick(self, delta)
+	_apply_head_override(delta)
 	_apply_movement(delta)
 
 func shutdown() -> void:
@@ -654,6 +668,38 @@ func _is_locked() -> bool:
 	var locked: Variant = _body.get("ai_locked")
 	return locked == true
 
+## Watcher test NPC: stationary, sweeps its head while scanning, barks
+## the alarm line once on sighting the player and stares (head tracking)
+## until sight is lost for watcher_lose_sight_seconds. No movement or
+## other interests; the caller halts the body right after.
+func _tick_watcher(delta: float) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var sees_player := player != null and is_instance_valid(player) and _perception.is_visible(player)
+	if sees_player:
+		if not _watcher_alert:
+			_watcher_alert = true
+			if _body.has_method("say_bark"):
+				_body.call("say_bark", _profile.alarm_bark_id)
+		_watcher_last_seen = now()
+		_watcher_last_pos = player.global_position
+	elif _watcher_alert and now() - _watcher_last_seen > _profile.watcher_lose_sight_seconds:
+		_watcher_alert = false
+	if _watcher_alert:
+		_slew_head_toward(_watcher_last_pos, delta)
+	elif player != null and is_instance_valid(player) and _perception.is_peripheral_visible(player):
+		# Peripheral pre-turn: start slewing toward the intruder at aim
+		# speed as soon as they enter the peripheral cone, instead of
+		# snapping onto them when they cross into the fovea. Alert and
+		# bark still wait for central identification.
+		_slew_head_toward(player.global_position, delta)
+	elif now() <= _head_override_until:
+		_slew_head_toward(_head_override_pos, delta)
+	else:
+		var yaw := sin(now() * _profile.watcher_scan_speed) * _profile.watcher_scan_range_degrees
+		set_head_yaw_degrees(yaw)
+		set_head_pitch_degrees(0.0)
+
+
 func _poll_hostile_kill() -> void:
 	if _hostile_target == null or not is_instance_valid(_hostile_target):
 		_hostile_was_alive = false
@@ -769,6 +815,143 @@ func get_event_novelty(event: Dictionary) -> float:
 func get_novelty_snapshot() -> Array[Dictionary]:
 	return _novelty.get_snapshot(now()) if _novelty != null else []
 
+## Peripheral attention: a stimulus must persist for a couple of scans,
+## then rolls a catch probability (distance/motion/creature weighted;
+## always caught for high-interest profiles). Caught stimuli slew the
+## head toward them (cooldown-gated) and, for living creatures only, may
+## provoke the novelty bark. Identification happens through normal
+## central sight, which replaces the generic memory entry and, for
+## ordinary entities, familiarizes the stimulus (curiosity satisfied).
+func _on_peripheral_stimulus(target: Node3D, pos: Vector3, moving: bool, creature: bool) -> void:
+	if target == null or not is_instance_valid(target) or _profile == null:
+		return
+	if not can_look_around():
+		return
+	var now_t := now()
+	var stim := _find_peripheral_stimulus(target.get_instance_id())
+	if stim.is_empty():
+		stim = {"id": target.get_instance_id(), "pos": pos, "time": now_t, "scans": 0, "creature": creature, "moving": moving, "caught": false, "memory_logged": false, "suppressed_until": 0.0}
+		_peripheral_stimuli.append(stim)
+	stim["pos"] = pos
+	stim["time"] = now_t
+	stim["moving"] = moving
+	stim["creature"] = creature
+	stim["scans"] = int(stim.get("scans", 0)) + 1
+	if not bool(stim.get("memory_logged", false)):
+		_memory.remember({"type": &"peripheral", "position": pos, "time": now_t, "strength": 0.3, "source_name": "unknown", "tags": []})
+		stim["memory_logged"] = true
+	if bool(stim.get("caught", false)) or float(stim.get("suppressed_until", 0.0)) > now_t:
+		return
+	if int(stim.get("scans", 0)) < 2 or now_t < _attention_slew_ready_at:
+		return
+	var dist := _body.global_position.distance_to(pos)
+	var p_catch := 0.2 + 0.3 * clampf(1.0 - dist / maxf(_profile.sight_range, 1.0), 0.0, 1.0)
+	if moving:
+		p_catch += 0.35
+	if creature:
+		p_catch += 0.15
+	if _profile.high_interest:
+		p_catch = 1.0
+	if randf() >= clampf(p_catch, 0.0, 1.0):
+		stim["suppressed_until"] = now_t + 8.0
+		return
+	stim["caught"] = true
+	stim["suppressed_until"] = now_t + 8.0
+	_attention_slew_ready_at = now_t + 2.5
+	_head_override_pos = pos
+	_head_override_stimulus_id = target.get_instance_id()
+	_head_override_until = now_t + 2.5
+	# High-interest entities (watchers/guards) only vocalize for the
+	# player; ordinary entities huh at any caught creature.
+	var player_interest := _profile.watcher_mode or _profile.high_interest
+	var bark_ok := creature and (not player_interest or target.is_in_group(&"player"))
+	if bark_ok and not _profile.novelty_bark_id.is_empty() and now_t - _last_novelty_bark_time >= _profile.reactive_bark_cooldown:
+		if _body.has_method("say_bark") and bool(_body.call("say_bark", _profile.novelty_bark_id)):
+			_last_novelty_bark_time = now_t
+
+
+func _find_peripheral_stimulus(id: int) -> Dictionary:
+	for stim_var in _peripheral_stimuli:
+		var stim := stim_var as Dictionary
+		if int(stim.get("id", 0)) == id:
+			return stim
+	return {}
+
+
+func _resolve_peripheral_identification(target: Node3D) -> void:
+	var tid := target.get_instance_id()
+	var found := -1
+	var was_caught := false
+	for i in _peripheral_stimuli.size():
+		var stim := _peripheral_stimuli[i] as Dictionary
+		if int(stim.get("id", 0)) == tid:
+			found = i
+			was_caught = bool(stim.get("caught", false))
+			break
+	if found < 0:
+		return
+	var stim_pos: Vector3 = (_peripheral_stimuli[found] as Dictionary).get("pos", target.global_position)
+	_peripheral_stimuli.remove_at(found)
+	if _memory != null:
+		_memory.remove_matching(&"peripheral", stim_pos, 1.5)
+	if _head_override_stimulus_id == tid:
+		_head_override_stimulus_id = 0
+		_head_override_until = -INF
+	if was_caught and _novelty != null and not _profile.high_interest:
+		for tag in _target_tags(target):
+			_novelty.familiarize_by_tag(tag, 0.65, now())
+
+
+func _apply_head_override(delta: float) -> void:
+	_prune_peripheral_stimuli()
+	if now() > _head_override_until:
+		return
+	_slew_head_toward(_head_override_pos, delta)
+
+
+## Turn the head toward a world point at the combat aim slew rate
+## (profile max_aim_speed_rad_s), clamped to head ranges. Shared by the
+## peripheral attention override and watcher tracking.
+func _slew_head_toward(target_pos: Vector3, delta: float) -> void:
+	if _body == null or not can_look_around():
+		return
+	if not _body.has_method("get_head_pivot_global_position"):
+		return
+	var eye: Vector3 = _body.call("get_head_pivot_global_position")
+	var to_target := _body.global_transform.basis.inverse() * (target_pos - eye)
+	if to_target.length_squared() < 0.0001:
+		return
+	var turn_range := get_head_turn_range_degrees()
+	var pitch_range := float(_body.call("get_head_pitch_range_degrees")) if _body.has_method("get_head_pitch_range_degrees") else 60.0
+	var target_yaw := clampf(rad_to_deg(atan2(-to_target.x, -to_target.z)), -turn_range, turn_range)
+	var target_pitch := clampf(rad_to_deg(asin(clampf(to_target.normalized().y, -1.0, 1.0))), -pitch_range, pitch_range)
+	var cur_yaw := float(_body.call("get_head_yaw_degrees"))
+	var cur_pitch := float(_body.call("get_head_pitch_degrees"))
+	var slew_deg_per_sec := rad_to_deg(maxf(_profile.max_aim_speed_rad_s, 0.1)) if _profile != null else 300.0
+	var step_yaw := clampf(wrapf(target_yaw - cur_yaw, -180.0, 180.0), -slew_deg_per_sec * delta, slew_deg_per_sec * delta)
+	var step_pitch := clampf(target_pitch - cur_pitch, -slew_deg_per_sec * delta, slew_deg_per_sec * delta)
+	set_head_yaw_degrees(cur_yaw + step_yaw)
+	set_head_pitch_degrees(cur_pitch + step_pitch)
+
+
+func _prune_peripheral_stimuli() -> void:
+	var now_t := now()
+	for i in range(_peripheral_stimuli.size() - 1, -1, -1):
+		var stim := _peripheral_stimuli[i] as Dictionary
+		if now_t - float(stim.get("time", 0.0)) > 2.0:
+			_peripheral_stimuli.remove_at(i)
+
+
+func _is_creature_target(target: Node3D) -> bool:
+	if target == null:
+		return false
+	if target.is_in_group(&"player"):
+		return true
+	if target is Entity:
+		return not target.has_method("is_dead") or not bool(target.call("is_dead"))
+	return false
+
+
 func _poll_smell() -> void:
 	if _smell_cooldown > 0.0 or _body == null or not is_instance_valid(_body):
 		return
@@ -858,6 +1041,7 @@ func _poll_footprints() -> void:
 func _on_target_seen(target: Node3D, distance: float) -> void:
 	if _novelty == null or target == null or not is_instance_valid(target):
 		return
+	_resolve_peripheral_identification(target)
 	var key := _novelty.sight_key(target.get_instance_id())
 	var is_new := not _novelty.has_key(key)
 	_novelty.observe_sight(
@@ -868,11 +1052,46 @@ func _on_target_seen(target: Node3D, distance: float) -> void:
 		_target_name(target)
 	)
 	if is_new:
-		_maybe_bark_novelty(key)
+		_maybe_bark_novelty(key, _is_creature_target(target))
+
+## High-interest entities (watchers/guards) vocalize "huh?" on catching
+## the player peripherally or hearing a player-generated sound.
+func _is_player_interest_profile() -> bool:
+	return _profile != null and (_profile.watcher_mode or _profile.high_interest)
+
+
+func _sound_from_player(event: SoundEvent) -> bool:
+	if event == null:
+		return false
+	if event.has_tag(&"player"):
+		return true
+	var current: Node = event.source
+	while current != null:
+		if current.is_in_group(&"player"):
+			return true
+		current = current.get_parent()
+	return false
+
+
+func _bark_interest_huh() -> void:
+	if _profile == null or _profile.novelty_bark_id.is_empty() or _body == null or not is_instance_valid(_body):
+		return
+	if now() - _last_novelty_bark_time < _profile.reactive_bark_cooldown:
+		return
+	if _body.has_method("say_bark") and bool(_body.call("say_bark", _profile.novelty_bark_id)):
+		_last_novelty_bark_time = now()
+
 
 func _on_stimulus_heard(event: SoundEvent, distance: float) -> void:
 	if _novelty == null or event == null:
 		return
+	if _is_player_interest_profile() and _sound_from_player(event):
+		_bark_interest_huh()
+		# Also turn the head toward the sound to investigate, even with
+		# nothing visible yet (watcher tick consumes this override too).
+		_head_override_pos = event.position
+		_head_override_until = now() + 2.0
+		_head_override_stimulus_id = 0
 	var key := _novelty.sound_key(event)
 	var is_new := not _novelty.has_key(key)
 	_novelty.observe_sound(event, distance, now())
@@ -880,10 +1099,14 @@ func _on_stimulus_heard(event: SoundEvent, distance: float) -> void:
 		_maybe_bark_novelty(key)
 
 
-func _maybe_bark_novelty(key: String) -> void:
+func _maybe_bark_novelty(key: String, creature: bool = true) -> void:
 	if key.is_empty() or _novelty == null or _profile == null or _body == null or not is_instance_valid(_body):
 		return
 	if _profile.novelty_bark_id.is_empty():
+		return
+	# Vision novelty only vocalizes for living creatures; objects and
+	# sounds keep their own rules (sounds pass creature=true).
+	if not creature:
 		return
 	var definition: Variant = _body.get("definition")
 	if not (definition is HumanoidDefinition):

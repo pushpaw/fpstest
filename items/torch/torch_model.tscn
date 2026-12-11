@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://dulq371clhnjx"]
 
+[ext_resource type="Script" uid="uid://brost346s8prc" path="res://items/torch/torch_flame.gd" id="1_lhoew"]
 [ext_resource type="Script" uid="uid://dnpcmwqqnqb0l" path="res://medium/medium_emitter.gd" id="1_uh7h3"]
 [ext_resource type="Script" uid="uid://bwjfrg12d1cat" path="res://items/torch/torch_flicker.gd" id="2_gtbt4"]
 
@@ -21,6 +22,7 @@ emission_energy_multiplier = 2.5
 size = Vector3(0.1, 0.1, 0.1)
 
 [node name="TorchModel" type="Node3D" unique_id=268793186]
+script = ExtResource("1_lhoew")
 
 [node name="Body" type="MeshInstance3D" parent="." unique_id=763614027]
 material_override = SubResource("StandardMaterial3D_4uf1x")
@@ -41,9 +43,9 @@ heat_rate = 4.0
 [node name="Light" type="OmniLight3D" parent="." unique_id=1076497532 groups=["illumination_lights"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
 light_color = Color(1, 0.52, 0.17, 1)
-light_energy = 2.0
+light_energy = 1.6
 shadow_enabled = true
 shadow_bias = 0.05
 shadow_blur = 4.0
-omni_range = 6.0
+omni_range = 10.0
 script = ExtResource("2_gtbt4")

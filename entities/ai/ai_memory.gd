@@ -33,6 +33,21 @@ func prune(current_time: float) -> void:
 	while not _events.is_empty() and float(_events[0].get("time", 0.0)) < cutoff:
 		_events.pop_front()
 
+## Remove events of a type within radius of a position (used when a generic
+## peripheral stimulus gets identified and replaced by a real sighting).
+func remove_matching(type: StringName, pos: Vector3, radius: float) -> int:
+	var removed := 0
+	for i in range(_events.size() - 1, -1, -1):
+		var event := _events[i]
+		if StringName(event.get("type", &"")) != type:
+			continue
+		var p: Variant = event.get("position", null)
+		if p is Vector3 and (p as Vector3).distance_to(pos) <= radius:
+			_events.remove_at(i)
+			removed += 1
+	return removed
+
+
 ## Newest event, optionally filtered by type.
 func get_latest(type: StringName = &"") -> Dictionary:
 	for i in range(_events.size() - 1, -1, -1):

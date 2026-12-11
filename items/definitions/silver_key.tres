@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_item")
 id = &"silver_key"
+density_kg_m3 = 2500.0
 display_name = "Silver Key"
 description = "A polished silver key."
 tags = Array[StringName]([&"key"])

@@ -257,6 +257,8 @@ func _collect_save_data(short_name: String) -> Dictionary:
 		"entities": entity_result.get("records", []),
 		"world_items": world_result.get("records", []),
 		"doors": _collect_doors(scene),
+		"combustibles": _collect_combustibles(scene),
+		"puddles": _collect_puddles(scene),
 		"medium": _get_medium_save_data(),
 	}
 
@@ -393,6 +395,7 @@ func _collect_entities(scene: Node) -> Dictionary:
 			"inventory": inv_items,
 			"weapon_index": weapon_index,
 			"weapon_stowed": entity.is_weapon_stowed(),
+			"combustible": _combustible_state(entity),
 			"ai": ai.get_save_data() if ai != null else {},
 		})
 	return {"records": records, "uid_by_node": uid_by_node}
@@ -430,6 +433,8 @@ func _collect_world_items(scene: Node) -> Dictionary:
 			"can_move": item.can_move,
 			"can_interact": item.can_interact,
 			"player_collidable": item.player_collidable,
+			"combustible": _combustible_state(item),
+			"torch_lit": _torch_lit_state(item),
 		})
 	return {"records": records, "uid_by_node": uid_by_node}
 
@@ -446,6 +451,125 @@ func _collect_doors(scene: Node) -> Array:
 			"open_target": bool(door.get("_open_target")),
 		})
 	return records
+
+
+func _torch_lit_state(owner: Node) -> Dictionary:
+	var flame := _find_torch_flame(owner)
+	if flame == null:
+		return {}
+	return {"lit": flame.lit}
+
+
+func _apply_torch_state(owner: Node, state: Variant) -> void:
+	if not (state is Dictionary):
+		return
+	var flame := _find_torch_flame(owner)
+	if flame != null:
+		flame.set_lit(bool((state as Dictionary).get("lit", true)))
+
+
+func _find_torch_flame(owner: Node) -> TorchFlame:
+	for node in owner.find_children("*", "TorchFlame", true, false):
+		var flame := node as TorchFlame
+		if flame != null:
+			return flame
+	return null
+
+
+func _combustible_state(owner: Node) -> Dictionary:
+	for node in get_tree().get_nodes_in_group("combustibles"):
+		var comp := node as CombustibleComponent
+		if comp != null and comp.get_parent() == owner:
+			return {"fuel": comp.fuel_remaining, "ignited": comp.ignited, "intensity": comp.intensity}
+	return {}
+
+
+func _apply_combustible_state(owner: Node, state: Variant) -> void:
+	if not (state is Dictionary) or (state as Dictionary).is_empty():
+		return
+	for node in get_tree().get_nodes_in_group("combustibles"):
+		var comp := node as CombustibleComponent
+		if comp != null and comp.get_parent() == owner:
+			var data := state as Dictionary
+			comp.apply_state(float(data.get("fuel", comp.fuel_amount)), bool(data.get("ignited", false)), float(data.get("intensity", 0.0)))
+			return
+
+
+func _collect_combustibles(scene: Node) -> Array:
+	var records: Array = []
+	for node in get_tree().get_nodes_in_group("combustibles"):
+		var comp := node as CombustibleComponent
+		if comp == null:
+			continue
+		var owner := comp.get_parent()
+		if owner == null or not (owner is StaticBody3D):
+			continue
+		records.append({
+			"node_path": _relative_path(scene, owner),
+			"fuel": comp.fuel_remaining,
+			"ignited": comp.ignited,
+			"intensity": comp.intensity,
+		})
+	return records
+
+
+func _apply_combustibles(scene: Node, records: Variant) -> void:
+	if not (records is Array):
+		return
+	for record in records:
+		if not (record is Dictionary):
+			continue
+		var owner := _resolve_relative(scene, str(record.get("node_path", "")))
+		if owner != null:
+			_apply_combustible_state(owner, record)
+
+
+func _collect_puddles(_scene: Node) -> Array:
+	var records: Array = []
+	for node in get_tree().get_nodes_in_group("puddles"):
+		var puddle := node as Puddle
+		if puddle == null:
+			continue
+		var record := {
+			"liquid_id": String(puddle.liquid.id) if puddle.liquid != null else "",
+			"position": puddle.global_position,
+			"normal": puddle.surface_normal,
+			"yaw": puddle.surface_yaw,
+			"radius": puddle.radius,
+		}
+		if puddle.combustible != null:
+			record["fuel"] = puddle.combustible.fuel_remaining
+			record["ignited"] = puddle.combustible.ignited
+			record["intensity"] = puddle.combustible.intensity
+		records.append(record)
+	return records
+
+
+func _apply_puddles(scene: Node, records: Variant) -> void:
+	if not (records is Array):
+		return
+	for record in records:
+		if not (record is Dictionary):
+			continue
+		var data := record as Dictionary
+		var liquid_id := str(data.get("liquid_id", ""))
+		if liquid_id.is_empty():
+			continue
+		var liquid := load("res://world/liquids/%s.tres" % liquid_id) as PuddleLiquid
+		if liquid == null:
+			continue
+		var puddle := Puddle.new()
+		puddle.liquid = liquid
+		puddle.radius = float(data.get("radius", Puddle.START_RADIUS))
+		scene.add_child(puddle)
+		var pos: Variant = data.get("position", Vector3.ZERO)
+		if pos is Vector3:
+			puddle.global_position = pos
+		var nrm: Variant = data.get("normal", Vector3.UP)
+		puddle.align_to_surface(nrm if nrm is Vector3 else Vector3.UP, float(data.get("yaw", 0.0)))
+		if puddle.combustible != null:
+			_apply_combustible_state(puddle, data)
+
 
 func _to_json_safe(value: Variant) -> Variant:
 	match typeof(value):
@@ -537,12 +661,14 @@ func _apply_save_data(data: Dictionary) -> void:
 	if vars is Dictionary:
 		_apply_world_variables(scene, vars)
 	_apply_doors(scene, data.get("doors", []))
+	_apply_combustibles(scene, data.get("combustibles", []))
 	var medium_data: Variant = data.get("medium", {})
 	if medium_data is Dictionary:
 		var medium := get_node_or_null("/root/MediumField")
 		if medium != null and medium.has_method("apply_save_data"):
 			medium.call("apply_save_data", medium_data)
 	var world_map := _apply_world_items(scene, data.get("world_items", []))
+	_apply_puddles(scene, data.get("puddles", []))
 	var entity_map := _apply_entities(scene, data.get("entities", []))
 	_apply_player(scene, data.get("player", {}), world_map, entity_map)
 
@@ -624,6 +750,8 @@ func _apply_world_items(scene: Node, records: Variant) -> Dictionary:
 		var rot: Variant = record.get("rotation", node.global_rotation)
 		if rot is Vector3:
 			node.global_rotation = rot
+		_apply_combustible_state(node, record.get("combustible", {}))
+		_apply_torch_state(node, record.get("torch_lit", {}))
 		result[str(record.get("uid", ""))] = node
 	for rel in by_path.keys():
 		if not matched.has(rel):
@@ -692,6 +820,7 @@ func _restore_entity(entity: Entity, record: Dictionary) -> void:
 			ai.apply_save_data(ai_data)
 	if dead:
 		_mark_entity_dead(entity)
+		_apply_combustible_state(entity, record.get("combustible", {}))
 		return
 	var health_value := float(record.get("health", entity.get_max_health()))
 	if health_value <= 0.0:

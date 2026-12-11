@@ -59,6 +59,11 @@ var _is_submerged: bool = false
 
 const WET_HALF_LIFE_SECONDS := 45.0
 const WET_EPSILON := 0.02
+const DRIP_STILL_DELAY := 3.0
+const DRIP_GROW_RATE := 0.7
+const DRIP_MOVE_SPEED_MIN := 0.15
+const DRIP_MAX_CLUSTERS_PER_SECOND := 16.0
+const DRIP_RATE_EXPONENT := 2.0
 
 var _wet_feet_level: float = 0.0
 var _wet_body_level: float = 0.0
@@ -67,6 +72,10 @@ var _blood_feet_level: float = 0.0
 var _wet_time: float = -1.0
 var _mud_time: float = -1.0
 var _blood_time: float = -1.0
+var _drip_credit: float = 0.0
+var _still_wet_time: float = 0.0
+var _standing_puddle: Puddle
+var _water_liquid: PuddleLiquid
 var _swim_stow_active: bool = false
 var _shape: CylinderShape3D
 var _player_body: Node3D
@@ -95,6 +104,7 @@ func _ready() -> void:
 	_climb_component.exited_climbing.connect(_on_climb_exited)
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	_shape = collision.shape as CylinderShape3D
+	_water_liquid = load("res://world/liquids/water.tres") as PuddleLiquid
 	health = max_health
 	_eye_height = standing_eye_height
 	_reset_fall_tracking()
@@ -391,6 +401,7 @@ func _physics_process(delta: float) -> void:
 	_update_fall_tracking()
 	move_and_slide()
 	_resolve_fall_tracking()
+	_update_dripping(delta)
 
 func _on_climb_entered() -> void:
 	_reset_fall_tracking()
@@ -450,6 +461,12 @@ func get_wet_feet_level() -> float:
 
 func get_body_wetness_level() -> float:
 	return _wet_body_level
+
+
+## Standing in a water puddle tops up wet feet (same refresh as wading).
+func apply_puddle_wetness(level: float) -> void:
+	_wet_feet_level = maxf(_wet_feet_level, clampf(level, 0.0, 1.0))
+	_wet_time = Time.get_ticks_msec() / 1000.0
 
 
 func is_muddy_feet() -> bool:
@@ -525,6 +542,102 @@ func _update_wetness(delta: float) -> void:
 		_mud_feet_level = 0.0
 	if _blood_feet_level <= WET_EPSILON:
 		_blood_feet_level = 0.0
+
+
+## Body wetness is stored as a scalar level with exponential decay in
+## _update_wetness. This normalized scalar drives water shedding: moving
+## drip emission is a continuous rate proportional to its square, so a
+## soaked player sheds many clusters per second and emission tapers
+## naturally as they dry. Standing still wet for DRIP_STILL_DELAY
+## seconds then grows a water puddle underfoot (growth also scaled by
+## the scalar) to full size while the player remains wet. Drips land
+## within the hitbox disc and are absorbed by existing water (see
+## DripDecals).
+func _body_wetness_scalar() -> float:
+	return clampf((_wet_body_level - WET_EPSILON) / (1.0 - WET_EPSILON), 0.0, 1.0)
+
+
+func _update_dripping(delta: float) -> void:
+	if _dead or not is_on_floor() or _wet_body_level <= WET_EPSILON:
+		_drip_credit = 0.0
+		_still_wet_time = 0.0
+		_standing_puddle = null
+		return
+	var hspeed := Vector2(velocity.x, velocity.z).length()
+	var wet_scalar := _body_wetness_scalar()
+	if hspeed > DRIP_MOVE_SPEED_MIN:
+		_still_wet_time = 0.0
+		_standing_puddle = null
+		var drip_rate := DRIP_MAX_CLUSTERS_PER_SECOND * pow(wet_scalar, DRIP_RATE_EXPONENT)
+		_drip_credit += drip_rate * delta
+		var spawns := 0
+		while _drip_credit >= 1.0 and spawns < 4:
+			_drip_credit -= 1.0
+			spawns += 1
+			_spawn_drip_cluster()
+		if _drip_credit > 1.0:
+			_drip_credit = 1.0
+	else:
+		_drip_credit = 0.0
+		_still_wet_time += delta
+		if _still_wet_time >= DRIP_STILL_DELAY:
+			_grow_standing_puddle(delta)
+
+
+func _spawn_drip_cluster() -> void:
+	var system := get_tree().root.get_node_or_null("DripDecals")
+	if system == null:
+		return
+	var hitbox_radius := _shape.radius if _shape != null else 0.35
+	var angle := randf() * TAU
+	var dist := sqrt(randf()) * hitbox_radius
+	var candidate := global_position + Vector3(cos(angle) * dist, 0.0, sin(angle) * dist)
+	var hit := _raycast_ground(candidate)
+	if hit.is_empty():
+		return
+	var pos: Vector3 = hit.get("position", candidate)
+	var normal: Vector3 = hit.get("normal", Vector3.UP)
+	system.call("spawn_cluster", pos, normal, rotation.y)
+
+
+func _grow_standing_puddle(delta: float) -> void:
+	if _water_liquid == null:
+		return
+	if _standing_puddle != null and not is_instance_valid(_standing_puddle):
+		_standing_puddle = null
+	if _standing_puddle == null:
+		for node in get_tree().get_nodes_in_group("puddles"):
+			var existing := node as Puddle
+			if existing == null or existing.liquid == null or existing.liquid.id != &"water":
+				continue
+			var flat := Vector2(existing.global_position.x - global_position.x, existing.global_position.z - global_position.z)
+			if flat.length() < maxf(existing.radius, 0.3) + 0.25:
+				_standing_puddle = existing
+				break
+	if _standing_puddle == null:
+		var hit := _raycast_ground(global_position)
+		if hit.is_empty():
+			return
+		var puddle := Puddle.new()
+		puddle.liquid = _water_liquid
+		puddle.radius = Puddle.START_RADIUS
+		get_tree().current_scene.add_child(puddle)
+		var pos: Vector3 = hit.get("position", global_position)
+		puddle.global_position = pos + Vector3.UP * 0.01
+		puddle.align_to_surface(hit.get("normal", Vector3.UP), rotation.y + PI)
+		_standing_puddle = puddle
+	_standing_puddle.add_liquid(DRIP_GROW_RATE * delta * _body_wetness_scalar())
+
+
+func _raycast_ground(at: Vector3) -> Dictionary:
+	var from := Vector3(at.x, global_position.y + 1.0, at.z)
+	var to := Vector3(at.x, global_position.y - 3.0, at.z)
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
 func _update_water_state() -> void:

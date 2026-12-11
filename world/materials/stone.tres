@@ -13,3 +13,4 @@ bounce_restitution = 0.5
 collision_sound = ExtResource("1_yofko")
 footstep_gain_db = 1.0
 footstep_sounds = Array[ExtResource("2_7cey4")]([ExtResource("3_clqdy"), ExtResource("4_sx1j4")])
+density_kg_m3 = 2600.0

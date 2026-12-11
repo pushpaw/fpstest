@@ -22,6 +22,11 @@ extends Resource
 @export var dropped_entity_scene: PackedScene
 ## Heavy world items slide on the ground instead of being lifted.
 @export var heavy: bool = false
+@export_range(0.0, 2.0, 0.05) var flammability: float = 0.0
+@export_range(0.0, 300.0, 0.5) var fuel_amount: float = 10.0
+## Peak fire intensity driver: low = smoldering (thick wood), high =
+## fast flare (carpet/paper). Also scales fuel consumption rate.
+@export_range(0.05, 3.0, 0.05) var burn_rate: float = 1.0
 
 @export_group("World")
 ## Full world representation: visible meshes plus a CollisionShape3D named
@@ -34,6 +39,10 @@ extends Resource
 ## Explicit mass in kilograms. Zero derives it from the world collision shape
 ## volume at 0.5 g/cm^3 (500 kg/m^3).
 @export_range(0.0, 100000.0, 0.1) var mass_kg: float = 0.0
+## Density in kg/m^3 for buoyancy. Zero derives it: assigned world
+## material density, else mass divided by collision shape volume
+## (500 kg/m^3 when only the default mass derivation applies).
+@export_range(0.0, 20000.0, 10.0) var density_kg_m3: float = 0.0
 
 @export_group("Visibility")
 ## Reflected-light coefficient used by perception illumination sampling.

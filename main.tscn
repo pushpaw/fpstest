@@ -38,6 +38,8 @@
 [ext_resource type="Resource" path="res://items/instances/brass_key.tres" id="30_kq58d"]
 [ext_resource type="Resource" uid="uid://ftd4tf66ov5e" path="res://items/instances/red_cube.tres" id="32_6iyjs"]
 [ext_resource type="Script" uid="uid://c7mm5exrqew3l" path="res://environment/environment_visual.gd" id="32_jq2sk"]
+[ext_resource type="Resource" path="res://items/instances/jerrycan.tres" id="33_e71vb"]
+[ext_resource type="Resource" path="res://items/instances/tinderbox.tres" id="98_tind"]
 [ext_resource type="Script" uid="uid://cvjw20qvv3o34" path="res://environment/environment_zone.gd" id="33_jq2sk"]
 [ext_resource type="Resource" uid="uid://bienryfva5gh8" path="res://items/instances/big_box.tres" id="34_bigbox"]
 [ext_resource type="Resource" uid="uid://bcfvyiai3ldv5" path="res://world/materials/wood.tres" id="40_d2t1y"]
@@ -55,6 +57,7 @@
 [ext_resource type="Script" uid="uid://0in34wv7phdv" path="res://world/scene_fader.gd" id="51_blkrb"]
 [ext_resource type="Script" uid="uid://2jvn1kr4n2oj" path="res://world/teleport_arrival.gd" id="52_abqjc"]
 [ext_resource type="PackedScene" uid="uid://b7p0rtd00rw4y" path="res://doors/teleport_doorway.tscn" id="53_abqjc"]
+[ext_resource type="Script" uid="uid://b2h7x0hg3q8hd" path="res://world/watcher_wing.gd" id="99_wing"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_0rl1p"]
 
@@ -113,11 +116,11 @@ size = Vector3(1.1144, 1.868, 0.5)
 [sub_resource type="BoxShape3D" id="BoxShape3D_south_lintel"]
 size = Vector3(1.1144, 1.868, 0.5)
 
-[sub_resource type="BoxMesh" id="BoxMesh_vivmo"]
-size = Vector3(0.5, 4, 20)
+[sub_resource type="BoxMesh" id="BoxMesh_eastsegN"]
+size = Vector3(0.5, 4, 9.45)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_2cqfq"]
-size = Vector3(0.5, 4, 20)
+[sub_resource type="BoxShape3D" id="BoxShape3D_eastsegN"]
+size = Vector3(0.5, 4, 9.45)
 
 [sub_resource type="BoxMesh" id="BoxMesh_074og"]
 size = Vector3(0.5, 4, 20)
@@ -181,6 +184,18 @@ size = Vector3(15, 0.5, 8)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_blkrb"]
 size = Vector3(15, 0.5, 8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_eastsegS"]
+size = Vector3(0.5, 4, 9.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_eastsegS"]
+size = Vector3(0.5, 4, 9.45)
+
+[sub_resource type="BoxMesh" id="BoxMesh_vivmo"]
+size = Vector3(0.5, 1.9, 1.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2cqfq"]
+size = Vector3(0.5, 1.9, 1.1)
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_ig7tw"]
 height = 1.6
@@ -407,15 +422,15 @@ mesh = SubResource("BoxMesh_south_lintel")
 shape = SubResource("BoxShape3D_south_lintel")
 
 [node name="WallEast" type="StaticBody3D" parent="Room" unique_id=2009479909]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 2, -5.275)
 script = ExtResource("1_come4")
 
 [node name="Mesh" type="MeshInstance3D" parent="Room/WallEast" unique_id=1776099246]
 material_override = ExtResource("1_1bvp3")
-mesh = SubResource("BoxMesh_vivmo")
+mesh = SubResource("BoxMesh_eastsegN")
 
 [node name="Collision" type="CollisionShape3D" parent="Room/WallEast" unique_id=1629310583]
-shape = SubResource("BoxShape3D_2cqfq")
+shape = SubResource("BoxShape3D_eastsegN")
 
 [node name="WallWest" type="StaticBody3D" parent="Room" unique_id=491078827]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 2, 0)
@@ -570,6 +585,28 @@ mesh = SubResource("BoxMesh_uypp3")
 
 [node name="Collision" type="CollisionShape3D" parent="Room/EastStrip" unique_id=1971130160]
 shape = SubResource("BoxShape3D_blkrb")
+
+[node name="WallEastSouth" type="StaticBody3D" parent="Room" unique_id=649036154]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 2, 5.275)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="Room/WallEastSouth" unique_id=384570742]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_eastsegS")
+
+[node name="Collision" type="CollisionShape3D" parent="Room/WallEastSouth" unique_id=410037781]
+shape = SubResource("BoxShape3D_eastsegS")
+
+[node name="WallEastLintel" type="StaticBody3D" parent="Room" unique_id=1568106409]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 3.05, 0)
+script = ExtResource("1_come4")
+
+[node name="Mesh" type="MeshInstance3D" parent="Room/WallEastLintel" unique_id=894482141]
+material_override = ExtResource("1_1bvp3")
+mesh = SubResource("BoxMesh_vivmo")
+
+[node name="Collision" type="CollisionShape3D" parent="Room/WallEastLintel" unique_id=1973481950]
+shape = SubResource("BoxShape3D_2cqfq")
 
 [node name="Player" type="CharacterBody3D" parent="." unique_id=2113905052]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
@@ -904,6 +941,22 @@ interaction = ExtResource("11_ycdy4")
 
 [node name="Placeholder" parent="WorldItems/RedCube/Visual" parent_id_path=PackedInt32Array(383800985, 342244502) index="0" unique_id=2035552438]
 material_override = SubResource("StandardMaterial3D_ntx8l")
+
+[node name="FuelCan" parent="WorldItems" unique_id=1967093178 instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0.05, -2)
+can_pick_up = true
+item = ExtResource("33_e71vb")
+interaction = ExtResource("11_ycdy4")
+
+[node name="Placeholder" parent="WorldItems/FuelCan/Visual" parent_id_path=PackedInt32Array(1967093178, 342244502) index="0" unique_id=2035552438]
+visible = false
+material_override = SubResource("StandardMaterial3D_qnost")
+
+[node name="Tinderbox" parent="WorldItems" instance=ExtResource("7_5vw27")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.15, 0.04, -2)
+can_pick_up = true
+item = ExtResource("98_tind")
+interaction = ExtResource("11_ycdy4")
 
 [node name="InventoryUI" type="CanvasLayer" parent="." unique_id=611621386]
 process_mode = 3
@@ -1244,6 +1297,9 @@ arrival_id = &"dark_room"
 [node name="TeleportDoorway" parent="." unique_id=183037567 instance=ExtResource("53_abqjc")]
 transform = Transform3D(-1, 0, 2.5351817e-06, 0, 1, 0, -2.5351817e-06, 0, -1, 0, 0, 21.85)
 
+[node name="WatcherWing" type="Node3D" parent="." unique_id=2008312452]
+script = ExtResource("99_wing")
+
 [editable path="WorldItems/BlueCube"]
 [editable path="WorldItems/FireExtinguisher"]
 [editable path="WorldItems/BouncyBall"]
@@ -1251,3 +1307,4 @@ transform = Transform3D(-1, 0, 2.5351817e-06, 0, 1, 0, -2.5351817e-06, 0, -1, 0,
 [editable path="WorldItems/WhiteCube"]
 [editable path="WorldItems/BrownBox"]
 [editable path="WorldItems/RedCube"]
+[editable path="WorldItems/FuelCan"]

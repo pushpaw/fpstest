@@ -12,3 +12,6 @@ id = &"wood"
 bounce_restitution = 0.35
 collision_sound = ExtResource("1_mqbvv")
 footstep_sounds = Array[ExtResource("2_kxtb8")]([ExtResource("3_5pilk"), ExtResource("4_mt8gf")])
+flammability = 0.35
+burn_rate = 0.55
+density_kg_m3 = 550.0

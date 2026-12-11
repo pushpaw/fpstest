@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="ThrowTrajectory" format=3]
+
+[ext_resource type="Script" uid="uid://d2vp2hlqs580y" path="res://items/throw/throw_trajectory.gd" id="1_d53ps"]
+
+[resource]
+script = ExtResource("1_d53ps")
+speed = 9.0

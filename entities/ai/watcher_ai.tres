@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="AIProfile" format=3 uid="uid://b3nhg7othgsdw"]
+
+[ext_resource type="Script" uid="uid://bwq0tqlepauwy" path="res://entities/ai/ai_behavior.gd" id="1_bsoy1"]
+[ext_resource type="Script" uid="uid://b2a6nurls1ows" path="res://entities/ai/ai_profile.gd" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+sight_range = 22.0
+sight_angle_degrees = 50.0
+high_interest = true
+vision_range_factor = 300.0
+perception_interval = 0.1
+alarm_bark_id = &"intruder"
+novelty_bark_id = &"huh"
+watcher_mode = true
+novelty_enabled = false
+max_aim_speed_rad_s = 1.4

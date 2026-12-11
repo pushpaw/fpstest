@@ -15,5 +15,6 @@ color = Color(0.2, 0.8, 0.3, 1)
 world_scene = ExtResource("2_7a6cb")
 world_size = 0.2
 mass_kg = 0.5
+density_kg_m3 = 1150.0
 throwable = true
 bounce_restitution = 0.95

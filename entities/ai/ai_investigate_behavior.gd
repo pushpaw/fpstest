@@ -86,6 +86,10 @@ func _event_novelty(brain, event: Dictionary) -> float:
 
 ## Some entities notice things they have no interest in chasing.
 func _is_ignored(event: Dictionary, profile: AIProfile) -> bool:
+	# Generic peripheral stimuli are head-turn business only, never a
+	# reason to walk somewhere; identification replaces them first.
+	if StringName(event.get("type", &"")) == &"peripheral":
+		return true
 	var tags: Array = event.get("tags", [])
 	for blocked in profile.investigate_ignored_tags:
 		if tags.has(blocked):

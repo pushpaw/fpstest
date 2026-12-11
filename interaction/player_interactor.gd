@@ -20,6 +20,11 @@ const MAX_ROTATE_INPUT_DT := 0.05
 ## through other items and are not left behind when a target is blocked.
 const GROUND_DRAG_STEP := 0.1
 const MAX_GROUND_DRAG_STEPS := 10
+## Tinderbox lob: slow underhand spit, biased upward from the aim dir.
+const TINDERBOX_SPEED := 2.5
+const TINDERBOX_UP_BIAS := 0.5
+const TINDERBOX_SPAWN_DROP := 0.275
+const TINDERBOX_SPAWN_FORWARD := 0.4
 
 ## Maximum camera-to-target distance for E interactions and Z grabs.
 @export var interaction_range: float = 1.0
@@ -69,6 +74,9 @@ var _hold_query: PhysicsShapeQueryParameters3D
 var _focused_interaction_distance: float = 0.0
 var _interact_holding: bool = false
 var _interact_hold_time: float = 0.0
+var _pouring: bool = false
+var _pour_timer: float = 0.0
+var _tinder_ready_at: float = 0.0
 var _z_hold_stowed: bool = false
 var _rotation_look_locked: bool = false
 var _last_rotate_input_time: float = 0.0
@@ -111,6 +119,7 @@ func _physics_process(delta: float) -> void:
 		_try_grab()
 	_sync_z_hold_stow()
 	_handle_interact_input(delta)
+	_update_pour(delta)
 	if Input.is_action_just_pressed(drop_action):
 		_try_drop()
 	if Input.is_action_just_pressed(quick_switch_action):
@@ -217,6 +226,84 @@ func _try_hold_equip() -> bool:
 		if equipment_component.is_stowed() and not equipment_component.has_any_stow_request():
 			equipment_component.set_stowed(false)
 	return true
+
+func _can_pour() -> bool:
+	if equipment_component == null:
+		return false
+	var item := equipment_component.get_deployed_item()
+	return item != null and item.definition != null and item.definition.has_tag(&"pour_fuel") and not equipment_component.is_stowed()
+
+
+func _update_pour(delta: float) -> void:
+	if not _pouring:
+		return
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or not _can_pour():
+		_pouring = false
+		return
+	_pour_timer -= delta
+	if _pour_timer > 0.0:
+		return
+	_pour_timer = 0.22
+	_pour_at_aim()
+
+
+func _can_fire_tinderbox() -> bool:
+	if equipment_component == null:
+		return false
+	var item := equipment_component.get_deployed_item()
+	return item != null and item.definition != null and item.definition.has_tag(&"tinderbox") and not equipment_component.is_stowed()
+
+
+## Primary fire for the tinderbox: spit a single ballistic ember from
+## hip height just outside the front of the player's hitbox, lobbed
+## upward from the aim direction like an underhand toss (slow arc).
+## The ember ignites flammables on contact (EmberSystem), like flame spits.
+func _fire_tinderbox() -> void:
+	if camera == null or player == null:
+		return
+	var now_sec := Time.get_ticks_msec() / 1000.0
+	if now_sec < _tinder_ready_at:
+		return
+	_tinder_ready_at = now_sec + 0.3
+	var embers := get_node_or_null("/root/EmberSystem")
+	if embers == null:
+		return
+	var forward_full := -camera.global_transform.basis.z.normalized()
+	var forward_flat := Vector3(forward_full.x, 0.0, forward_full.z)
+	if forward_flat.length_squared() < 0.0001:
+		forward_flat = forward_full
+	var spawn_pos := Vector3(camera.global_position.x, player.global_position.y - TINDERBOX_SPAWN_DROP, camera.global_position.z) + forward_flat.normalized() * TINDERBOX_SPAWN_FORWARD
+	var launch_dir := (forward_full + Vector3.UP * TINDERBOX_UP_BIAS).normalized()
+	embers.call("spawn_spitting", spawn_pos, launch_dir * TINDERBOX_SPEED, 1.0)
+
+
+func _pour_at_aim() -> void:
+	if camera == null or player == null:
+		return
+	var from := camera.global_position
+	var to := from + -camera.global_transform.basis.z * 5.0
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.exclude = [player.get_rid()]
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var hit_pos: Vector3 = hit.get("position", to)
+	var liquid := preload("res://world/liquids/fuel.tres") as PuddleLiquid
+	for node in get_tree().get_nodes_in_group("puddles"):
+		var existing := node as Puddle
+		if existing != null and existing.liquid == liquid and existing.global_position.distance_to(hit_pos) < 0.7:
+			existing.add_liquid(0.5)
+			return
+	var puddle := Puddle.new()
+	puddle.liquid = liquid
+	puddle.radius = Puddle.START_RADIUS
+	get_tree().current_scene.add_child(puddle)
+	puddle.global_position = hit_pos + Vector3.UP * 0.01
+	puddle.align_to_surface(hit.get("normal", Vector3.UP), player.rotation.y + PI)
+
 
 func _is_player_climbing() -> bool:
 	return player != null and player.has_method("is_climbing") and bool(player.call("is_climbing"))
@@ -525,6 +612,15 @@ func _handle_throw_input(event: InputEvent) -> bool:
 	var mouse_event := event as InputEventMouseButton
 	if mouse_event.button_index != MOUSE_BUTTON_LEFT or not mouse_event.pressed:
 		return false
+	if _can_pour():
+		_pouring = true
+		_pour_timer = 0.0
+		get_viewport().set_input_as_handled()
+		return true
+	if _can_fire_tinderbox():
+		_fire_tinderbox()
+		get_viewport().set_input_as_handled()
+		return true
 	if _can_throw_held():
 		if not throw_component.throw_world_item(held_item):
 			return false

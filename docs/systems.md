@@ -421,6 +421,23 @@ read this when working on a specific system.
 - Chudley has an `InventoryComponent` with a brown box, the prototype weapon,
   and a 60-round test-ammo stack. He is currently not afraid of the rat
   (`humanoid_ai.tres` has empty `feared_tags`). The rat still fears humanoids.
+- Watcher (`entities/definitions/watcher.tres`, profile `watcher_ai.tres`
+  with `watcher_mode`): stationary test NPC for visibility checks. It
+  sweeps its head ±60° while scanning; when the player becomes visible
+  (perception already integrates smoke optical depth into sight range,
+  so dense smoke blocks it) it barks `intruder` ("INTRUDER!") once and
+  head-stares at the player (slewing at aim speed, pre-turning from
+  peripheral detection); losing sight for >0.75 s cancels the alert
+  and resumes scanning. It also barks "huh?" when it catches the player
+  peripherally or hears a player-generated sound, turning its head toward
+  the sound to investigate — as do other `high_interest` profiles. No movement, novelty, smell, or other behaviors.
+  Its head is a "follow-me eye" bucket (`world/watcher_bucket_head.gd`
+  mounted on the head pivot, placeholder meshes hidden): hollow vase-
+  profile cylinder, emissive red bottom disk, black pupil disk in front.
+  Dimensions are solved so the pupil is fully visible only within the
+  50° fovea (tan30° = (rim−pupil)/depth) and the red bottom only within
+  ~85° (inside the peripheral cone; a forward-facing bucket physically
+  cannot show its bottom beyond ~90°).
 
 ## AI
 
@@ -513,14 +530,36 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
 - Wander uses `AIProfile.walk_speed_multiplier` (`0.5`).
 - Humanoid vision:
   - `NpcCamera` is attached to `HumanoidBody/Visual/HeadPivot`.
-  - Vision FOV drives camera FOV from `AIProfile.sight_angle_degrees`; default
-    humanoid is **75°**.
+  - Foveal (central) cone is `AIProfile.sight_angle_degrees` (humanoid
+    **50°**); it no longer follows the render camera FOV. Around it sits
+    a peripheral cone (`peripheral_angle_degrees`, default **160°**) at
+    reduced acuity range (`peripheral_acuity` 0.45×).
   - Perception uses the camera transform and a 3D view cone.
   - `EntityDefinition.head_turn_range_degrees` is **80°** for humanoids.
   - `look_around` runs after wander arrival: left → right → center over 4 s.
-  - The 5% yellow debug cone is shown only for the AI debug target.
+  - Debug cones (captured AI only): foveal cone (yellow) at full sight
+    range and peripheral cone (orange, 160°, acuity-reduced range) at
+    half the foveal opacity; both fade alpha to zero with range.
+  - Peripheral-only detections are logged as generic `peripheral` memory
+    entries (position/time only, "unknown") and never emit sight/novelty
+    identification. After ≥2 scans, an attention roll (distance/motion/
+    creature weighted; always for `high_interest` profiles) may catch the
+    stimulus: the head slews toward it (at the profile's combat
+    `max_aim_speed_rad_s`, clamped to head range,
+    2.5 s slew cooldown, 8 s per-stimulus suppression hysteresis),
+    replacing the generic entry once centrally seen. Caught living
+    creatures may provoke the novelty "huh?" bark (shared bark cooldown);
+    non-creature novelty barks are suppressed. Identification after a
+    slew familiarizes the stimulus (novelty −0.65) unless high-interest.
+    Watchers ignore the attention path (their scan/stare branch owns the
+    head) and only alert on central sight.
 - Sight is illumination-gated through `Illumination.get_visibility_factor()`.
   Pitch black is invisible; self-luminous targets are always visible.
+  Non-sun light falloff keeps the quartic window inside range plus an
+  exponential tail beyond it (never hard-zero; many distant torches sum).
+  Rendered omni ranges were extended to match the longer reach (torch
+  10 m, burning-object fire light 10 m); the renderer still cuts those
+  lights hard at their new ranges, where the visibility tail continues.
   Occlusion raycasts use mask 3 (world layer 1 + item layer 2), so item
   geometry (e.g. a torch's own stick) blocks sampled light correctly; the
   former blanket self-luminous exemption is gone — targets exclude their
@@ -564,9 +603,15 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   arena z=21.65) leads to `indoor_test.tscn`; its near-wall return door
   (`doors/teleport_doorway_back.tscn`, instance `ReturnDoorway`) leads back.
   `indoor_test` is a 24×20×5 m room (vs the 16×12×4 dark room) with four wall
-  torches and five rats. It has a permanent floor-fog emitter (`ground_fog`:
-  carbon-tet buoyancy, ~86400 s half-life so it accumulates and clings to the
-  floor), three tall narrow windows in the far wall glazed with glass panes
+  torches and five rats. Its floor fog is a `GasFillVolume`
+  (`world/gas_fill_volume.gd`): an AABB (23×0.55×19 m at the floor) filled
+  to a target average density of `ground_fog` (carbon-tet buoyancy,
+  ~86400 s half-life so it accumulates and clings to the floor). Every
+  0.25 s it probes a 1 m grid for the volume average and injects the
+  deficit × 0.5 distributed over a uniform 0.75 m grid, in maintain mode —
+  even coverage across the whole floor instead of a center clump, and
+  leak/diffusion losses are topped up. `maintain=false` makes it one-shot.
+  It also has three tall narrow windows in the far wall glazed with glass panes
   (solid to the player, shadowless so moonlight enters), and fixed moonlight
   (dim blue directional + dark procedural night sky with its moon disc —
   `sun_angle_max` 5°, at visual infinity aligned with the light; no
@@ -589,12 +634,87 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   TestDoorway construction.
   Note: scene files copied from another scene must get fresh gd_scene UIDs or
   `change_scene_to_file` loads the cached original scene.
+- Fire: combustibles (`world/combustible_component.gd`, ignited/spread by
+  `world/fire_system.gd`) burn fuel, inject heat/smoke into the medium field
+  (combustion uses the direct-deposit `smoke_direct` clone — the
+  particle-transported `smoke` starves once the global particle pool
+  saturates),
+  and char when spent; smoke rate, heat rate, flame visual scale, and light
+  energy all scale with burn intensity. Burn properties per material/
+  definition: `fuel_amount` (abstract fuel units, formerly
+  `fuel_seconds`), `burn_rate` (peak intensity driver and consumption
+  multiplier — wood 0.55 smolders long, carpet 1.8 flares and burns out
+  in seconds; intensity tapers with √fuel fraction and effective burn
+  rate scales with local grid heat, clamped 0.75–1.8×), and
+  `flammability` (ignition exposure rate, and grid-heat instant-catch
+  threshold ∝ flam^-0.7 — wood 0.35 needs prolonged exposure/high
+  heat, carpet 1.2 catches easily). Spitting embers only ignite
+  flammability ≥ 0.5 directly (carpet yes, wood no); corpses burn at
+  0.15× definition flammability. Fuel puddles evaporate (decal shrinks
+  ∝ √remaining fuel) as they burn and leave a char decal on burnout. The component `FireLight` is
+  `top_level` and placed globally each tick (the component is a plain
+  `Node`, which breaks the transform chain for child Node3Ds — otherwise
+  fire lights sit at the world origin). The flame visual is billboard quads
+  (plain flame-temperature-colored rectangles pending real textures,
+  emissive via HDR ×2.5 albedo/emission so they bloom):
+  three anchored at the origin oscillating in height and skew (roll), plus
+  a recycled rising set that climbs, rotates in plane, grows and fades;
+  both sets are camera-facing (manual basis built from pre-scaled axes —
+  `Basis.scaled()` mixes axes in this build) and sized by intensity. Ignition is hybrid: grid heat over threshold,
+  proximity to burning neighbors, torch flames (heat emitters), or spitting
+  embers landing on them (below). Torches have an explicit lit/unlit state
+  (`TorchFlame` on the torch model): lit gates the flicker light, tip
+  smoke/heat emitter (`active`), emissive tip mesh, and ember channel.
+  A lit torch goes out when its tip is submerged or carbon-tet density
+  there exceeds 0.08 (extinguishers douse torches); an unlit torch
+  reignites only from external sources within reach — field heat > 1.5,
+  a lit flame within 1.0 m, or a burning object within 1.2 m — and the
+  lit state serializes in saves (`torch_lit` per world item). A lit
+  torch never ignites its own combustible component (own-tip heat,
+  grid heat, and own spitting embers all skip owners with a lit flame;
+  external fire still can). `EmberSystem` (`world/ember_system.gd`,
+  autoload)
+  spawns two pooled MultiMesh point sets from every flame, burning
+  combustibles and lit torches alike, rates ∝ strength: rising embers
+  (small, lazy sinusoidal sway, 2–5 s life, fading red) from all flames,
+  and spitting embers (larger, ~0.5/s/source, ballistic arc, vanish on
+  surface contact and ignite the nearest flammable within reach) from
+  burning objects only — torches never spit. Lit torches also show the
+  fire billboards at a small region size (0.22 m), driven through a
+  passive external-flame component (`set_external_flame`) so the torch
+  item's own fuel component stays unignited. Flammability comes from WorldMaterial (surfaces), ItemDefinition (items),
+  and EntityDefinition (corpses, added on death). Burning is suppressed
+  (fuel paused, reignites when clear) while submerged or enveloped in
+  carbon_tet above threshold; rain suppression TODO with weather. Fuel
+  Liquid puddles are generic: `Puddle` nodes carry a `PuddleLiquid`
+  resource (fuel/water/blood under `world/liquids/`) and render as a Decal
+  conformed to the surface, growing in radius (to `max_radius`, 0.5 m) as
+  liquid is added; pouring onto an existing same-liquid puddle within
+  0.7 m merges instead of spawning a new one. The tinderbox (5×8×3 cm,
+  beside the fuel can at spawn) is equippable; primary fire spits a
+  single ballistic ember lobbed underhand from hip height (2.5 m/s with
+  an upward bias off the aim direction, 0.3 s cooldown), igniting flammables
+  on contact like other spitting embers. Fuel puddles are poured by
+  holding LMB with the jerrycan equipped and chain-ignite (iridescent
+  procedural decal texture); standing in a water puddle refreshes wet feet
+  and a blood puddle contaminates the feet with blood. Burn state and
+  puddles (liquid id, radius, transform) serialize in saves.
 - Door locking/unlocking is through inventory item Use, not the hold-E menu.
   A matching key or an item tagged `lockpick` toggles a fully closed lock.
   Keys are reusable; no lockpick item exists yet.
 - Barks use `no_depth_test` so feedback text renders in front of world geometry.
 - World layout: 20×20 arena; 16×12 ceilinged back room (`Room/BackRoom`) reached
-  through the test door.
+  through the test door. The watcher test wing (`world/watcher_wing.gd`,
+  `@tool`-built under `WatcherWing/Generated`) extends east from an
+  unlocked door in the arena's east wall at z=0 (right of spawn): four
+  west→east visibility lanes (dividers, pillars, low cover blocks) with
+  smoke emitter rates 0 / 6 / 20 / 55 and a Watcher at each lane's east
+  end, entry torches per lane (real pickable WorldItems), still-air zone overhead. Solver domain
+  was widened (DX 13→16 chunks, world x < 40) to cover the wing. The wing
+  doorway matches the arena's other doorways (posts + header trim sealing
+  the panel head/sides); its door must sit under its own assembly parent,
+  or `MediumField` door-blocker collection swallows the wing's zone/floor
+  shapes and volume-rasterizes whole chunks solid.
 - Environment: `environment/environment_zone.tscn` supplies `ambient_lux` and
   `ambient_db`; `SoundManager.get_ambient_db_at` and `Illumination` read zones.
   `OutdoorAmbient` (lux 0.5) and `IndoorAmbient` (lux 0.1) live under
@@ -632,7 +752,20 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   prints; acquisition from blood pools deferred until those exist, state +
   `contaminate_blood_feet()` ready). The last-acquired contaminant dominates
   print tint (blood > mud > water by recency, levels decay independently);
-  entering water washes mud/blood off, leaving plain wet. TODO: faster
+  entering water washes mud/blood off, leaving plain wet. A wet body also
+  sheds water drips (`DripDecals` autoload, pooled decals): body wetness is
+  a scalar that decays exponentially, and while moving fractional drip
+  credit accumulates at up to 16 clusters/s scaled by that scalar squared,
+  so shedding is heavy when soaked and tapers naturally as the player
+  dries. Clusters of 1–3 drips (1–2 cm diameter) land at semi-random
+  points inside the hitbox disc; standing still while wet starts a 3 s
+  timer after which a water puddle grows underfoot at a rate scaled by
+  the wetness scalar (about 19 s of growth from full saturation, ~22 s
+  total). Drips and water
+  puddles share one visibility mask — identical procedural water texture
+  and ORM, with runtime absorption: a drip landing inside a water puddle
+  or on another drip is dropped rather than double-darkening (Godot 4.7
+  `Decal` has no render priority). TODO: faster
   drying near heat sources. Entities notice visible trails via
   `EntityAI._poll_footprints` (with the smell poll): interest by contaminant
   (blood 1.0 > mud 0.6 > water 0.35 > dry-on-collecting 0.15) × recency
@@ -646,6 +779,16 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
 - Water (`world/water_body.gd`, `world/materials/water.tres`): transparent blue
   volume in the test pool (x -9..-5, z -1..7, surface y=-0.1, sloped stone basin
   from ground level at the north ramp to 4 m at the south end over an 8 m run).
+  Objects buoy by density: `WorldItem.get_density_kg_m3()` resolves
+  definition density → assigned `WorldMaterial` density → mass/volume
+  (default 1000 = neutral). Thrown objects (`ThrownObject`) get buoyancy
+  acceleration `g·(1000/density)·submerged_fraction` plus exponential
+  water drag, with sink speed clamped to 1.6 m/s for denser-than-water
+  objects (just above the player's 1.25 m/s crouch-sink); they pass
+  through the water surface without impacting and don't bounce
+  underwater. Dropped/settled floaters (density < 1000) rest at draft
+  depth (`WorldItem._apply_float_rest`) instead of the pool floor when
+  the water is deep enough.
   Surface visuals: `world/water_surface.gdshader` on a subdivided
   `PlaneMesh` (vertex waves + analytic ripple normals) with screen-space
   refraction of the basin, depth-based Beer–Lambert absorption and in-scatter,

@@ -2,7 +2,11 @@ class_name MediumPuffRenderer
 extends Node3D
 
 const MAX_PUFFS := 384
-const SPAWN_INTERVAL := 0.07
+const SPAWN_INTERVAL := 0.10
+## Puff illumination sampling is shelved: it was both costly (per-puff
+## lux queries with occlusion rays) and saturating to full bright.
+## Puffs render at their stored/default brightness while disabled.
+const USE_PUFF_ILLUMINATION := false
 
 var _field: Node
 var _multimesh: MultiMesh
@@ -102,7 +106,7 @@ func _spawn_puffs() -> void:
 			continue
 		if _puffs.size() >= MAX_PUFFS:
 			return
-		var chance := clampf(emitter.emission_rate * SPAWN_INTERVAL * 1.5, 0.0, 1.0)
+		var chance := clampf(emitter.emission_rate * SPAWN_INTERVAL * 1.05, 0.0, 1.0)
 		if _rng.randf() > chance:
 			continue
 		var pos: Vector3 = emitter.global_position + Vector3(
@@ -177,7 +181,7 @@ func _update_puffs(delta: float) -> void:
 		_multimesh.set_instance_transform(write_index, Transform3D(basis, pos))
 		var base_color: Color = puff["color"]
 		var bright: float = float(puff.get("bright", 0.7))
-		if (i + _frame_idx) % 4 == 0:
+		if USE_PUFF_ILLUMINATION and (i + _frame_idx) % 4 == 0:
 			var cell_key := Vector3i(pos.round())
 			var cached: float = bright_cache.get(cell_key, -1.0)
 			if cached >= 0.0:

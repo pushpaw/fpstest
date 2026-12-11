@@ -27,6 +27,11 @@ enum MovementMode { GROUNDED, FLYING, SWIMMING, STATIONARY }
 @export_flags_3d_physics var collision_layer: int = 1
 @export_flags_3d_physics var collision_mask: int = 1
 @export_range(0.0, 1.0, 0.01) var bounce_restitution: float = 0.7
+@export_range(0.0, 2.0, 0.05) var flammability: float = 0.0
+@export_range(0.0, 300.0, 0.5) var fuel_amount: float = 10.0
+## Peak fire intensity driver: low = smoldering (thick wood), high =
+## fast flare (carpet/paper). Also scales fuel consumption rate.
+@export_range(0.05, 3.0, 0.05) var burn_rate: float = 1.0
 
 @export_group("Visual")
 @export var model_scene: PackedScene

@@ -4,6 +4,6 @@
 
 [resource]
 script = ExtResource("1_brk")
-emission_rate = 60.0
-radius = 0.8
+emission_rate = 90.0
+radius = 1.2
 break_on_impact = true

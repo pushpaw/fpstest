@@ -6,6 +6,7 @@
 [resource]
 script = ExtResource("1_item")
 id = &"dead_rat"
+density_kg_m3 = 980.0
 display_name = "Dead Rat"
 description = "A small, motionless rat."
 tags = Array[StringName]([&"corpse", &"rat", &"animal"])

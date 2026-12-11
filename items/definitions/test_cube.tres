@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_njvap")
 id = &"blue_cube"
+density_kg_m3 = 950.0
 display_name = "Blue Cube"
 display_name_key = &"item.blue_cube.name"
 description = "A 10 cm test cube."

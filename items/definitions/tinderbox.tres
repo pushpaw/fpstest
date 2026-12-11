@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://rj5lrurdywlc"]
+
+[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_item"]
+[ext_resource type="PackedScene" path="res://items/tinderbox/tinderbox_world.tscn" id="2_world"]
+[ext_resource type="PackedScene" path="res://items/tinderbox/tinderbox_viewmodel.tscn" id="3_view"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"tinderbox"
+display_name = "Tinderbox"
+display_name_key = &"item.tinderbox.name"
+description = "A small box for striking sparks. Primary fire spits a single ember."
+description_key = &"item.tinderbox.description"
+tags = Array[StringName]([&"tinderbox"])
+color = Color(0.42, 0.27, 0.16, 1)
+viewmodel_scene = ExtResource("3_view")
+flammability = 0.8
+burn_rate = 0.6
+world_scene = ExtResource("2_world")
+world_size = 0.08
+mass_kg = 0.1
+density_kg_m3 = 800.0
+bounce_restitution = 0.3

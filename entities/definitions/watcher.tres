@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="HumanoidDefinition" format=3 uid="uid://cww5sfqqkmf3g"]
+
+[ext_resource type="Resource" uid="uid://d3pcy1lsolj55" path="res://sound/footsteps/humanoid_boots.tres" id="1_c3tw5"]
+[ext_resource type="Script" uid="uid://bdkuagvcee528" path="res://entities/humanoid_definition.gd" id="1_humanoid"]
+[ext_resource type="Resource" uid="uid://b3nhg7othgsdw" path="res://entities/ai/watcher_ai.tres" id="2_ai"]
+[ext_resource type="Resource" uid="uid://xqf0vvmiy8tb" path="res://entities/barks/barks_watcher.tres" id="3_barks"]
+
+[resource]
+script = ExtResource("1_humanoid")
+id = &"watcher"
+display_name = "Watcher"
+display_name_key = &"entity.watcher.name"
+description = "Stationary test NPC that scans for and stares at the player."
+description_key = &"entity.watcher.description"
+tags = Array[StringName]([&"humanoid"])
+body_shape = 1
+collision_mask = 5
+flammability = 1.0
+burn_rate = 1.1
+color = Color(0.5, 0.46, 0.4, 1)
+movement_mode = 3
+max_speed = 0.0
+acceleration = 40.0
+camera_enabled = true
+bark_set = ExtResource("3_barks")
+timed_barks = false
+ai_profile = ExtResource("2_ai")
+footstep_profile = ExtResource("1_c3tw5")

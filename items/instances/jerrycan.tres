@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="ItemInstance" format=3]
+
+[ext_resource type="Resource" path="res://items/definitions/jerrycan.tres" id="1_jcan"]
+[ext_resource type="Script" path="res://items/item_instance.gd" id="2_jcan"]
+
+[resource]
+script = ExtResource("2_jcan")
+definition = ExtResource("1_jcan")

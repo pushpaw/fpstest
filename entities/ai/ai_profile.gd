@@ -8,6 +8,15 @@ extends Resource
 @export var sight_range: float = 9.0
 ## How wide our horizontal vision cone is.
 @export var sight_angle_degrees: float = 120.0
+## Total peripheral cone width in degrees (outside the foveal cone).
+## Peripheral detections are generic stimuli at reduced acuity range,
+## not identifications; see AIPerception._classify_sight.
+@export var peripheral_angle_degrees: float = 160.0
+## Peripheral effective-range multiplier relative to foveal sight.
+@export_range(0.05, 1.0, 0.05) var peripheral_acuity: float = 0.45
+## High-interest entities always slew to peripheral stimuli and do not
+## familiarize (shed novelty) after identifying them.
+@export var high_interest: bool = false
 ## How far sound can reach us.
 @export var hearing_range: float = 14.0
 ## Sight distance per meter of target height. Small targets become visible much
@@ -51,6 +60,18 @@ extends Resource
 @export_group("Threat")
 ## How long a sighted threat keeps flee eligible after it leaves view.
 @export_range(0.1, 30.0, 0.1) var threat_memory_duration: float = 4.0
+
+@export_group("Watcher")
+## Stationary test NPC: scans its head, barks the alarm line and stares
+## when the player is visible, then resumes scanning. No movement, no
+## other behaviors/interests (EntityAI short-circuits its whole tick).
+@export var watcher_mode: bool = false
+## Scan oscillation speed (sin frequency scale).
+@export_range(0.05, 3.0, 0.05) var watcher_scan_speed: float = 0.45
+## Head yaw sweep amplitude in degrees (clamped by head turn range).
+@export_range(0.0, 180.0, 1.0) var watcher_scan_range_degrees: float = 60.0
+## Seconds without sight before alert cancels (absorbs scan flicker).
+@export_range(0.0, 5.0, 0.05) var watcher_lose_sight_seconds: float = 0.75
 
 @export_group("Novelty")
 ## Master switch. Profiles that leave this off keep the old memory-only AI.

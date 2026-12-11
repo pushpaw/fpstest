@@ -10,3 +10,4 @@ display_name_key = &"item.white_cube.name"
 description = "A 10 cm test cube."
 description_key = &"item.white_cube.description"
 color = Color(0.95, 0.95, 0.95, 1)
+density_kg_m3 = 950.0

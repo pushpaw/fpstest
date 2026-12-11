@@ -6,6 +6,19 @@ extends StaticBody3D
 @export var climb_face_normal: Vector3 = Vector3.ZERO
 
 
+func _ready() -> void:
+	if Engine.is_editor_hint():
+		return
+	if material != null and material.flammability > 0.0:
+		var comp := CombustibleComponent.new()
+		comp.flammability = material.flammability
+		comp.fuel_amount = material.fuel_amount
+		comp.burn_rate = material.burn_rate
+		comp.spread_radius = material.spread_radius
+		comp.visual_size = 0.8
+		add_child(comp)
+
+
 func get_world_material() -> WorldMaterial:
 	return material if material != null else WorldMaterials.DEFAULT_MATERIAL
 
