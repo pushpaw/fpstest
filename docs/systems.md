@@ -156,7 +156,11 @@ read this when working on a specific system.
 - Hold-E menu code exists but is currently disabled through
   `PlayerInteractor.interaction_menu_enabled = false`. The hold threshold
   (0.3 s) is reused for hold-to-equip: holding E on an equippable world item
-  (viewmodel or throwable) picks it up, unequips the current occupant of the
+  (defined as a `WeaponDefinition` — bow, tinderbox, jerrycan, fire
+  extinguisher, fluidics/AI debug tools, torch, prototype weapon, test
+  grenade, bouncy ball; everything else — boxes, corpses, keys, ammo —
+  is not equippable, enforced in both `_is_equippable` and
+  `EquipmentComponent.equip()`) picks it up, unequips the current occupant of the
   deployed slot back to inventory-only, equips the new item there, and
   deploys the slot (unstows) unless a stow mode (swimming/climbing/item-use/
   death) is active. Tap E remains plain pickup; the prompt appends
@@ -701,19 +705,33 @@ Active AI is a simple priority selector in `entities/ai/entity_ai.gd`:
   single ballistic ember lobbed underhand from hip height (2.5 m/s with
   an upward bias off the aim direction, 0.3 s cooldown), igniting flammables
   on contact like other spitting embers. The placeholder bow (beside the
-  tinderbox at spawn) is equippable: holding LMB nocks over 0.6 s
+  tinderbox at spawn) is a `WeaponDefinition` with INVENTORY arrows
+  ammo (no attack resources — `PlayerInteractor` owns the nock/draw/
+  release cycle and consumes the arrow; `WeaponComponent` guards bow
+  mouse input so the shared HUD readout reports the count): holding LMB nocks over 0.6 s
   (releasing during the nock reverses the animation and cancels without
-  spending ammo), then draws over a further 2 s to full draw; movement is
+  spending ammo), then draws over a further 1.6 s to full draw; movement is
   capped at walk speed (Left Control multiplier) throughout the nock and
   the draw, however long the draw is held. Releasing during the draw
   consumes one arrow from inventory (20 carried at start, plus loose
-  arrow pickups by the bow) and looses a ballistic arrow at 5–22 m/s
+  arrow pickups by the bow) and looses a ballistic arrow at 5–33 m/s
   scaled by draw^1.4. Arrows segment-raycast each physics tick: at 25%
   draw or below they bounce off with no damage; above that they embed by
   draw (10% of arrow length at half draw, 40% at full draw) and deal
-  30 × draw^1.4 damage to the first entity hit. Arrows embedded in static
-  geometry become pickable arrow WorldItems; arrows embedded in a moving
-  entity attach to it. Fuel is poured by holding LMB with the jerrycan
+  30 × draw^1.4 damage to the first entity hit, with a small random
+  angular error on every shot (~1–2 cm deviation at 10 m, spawned on
+  the launch line ahead of the eye so the tail never crosses above
+  the camera on steep close shots) so arrows
+  don't stack longitudinally. Arrows embedded in static geometry
+  become pickable arrow WorldItems; an arrow striking a stuck arrow
+  directly breaks it via the generic `WorldItem.break_item()` hook
+  (emits `broken`, then frees — future gibs/debris attach there).
+  Arrows embedded in an entity attach to its visual root, so they
+  follow the death fall and stay with the corpse; arrows embedded in
+  a door parent to its moving panel and travel with it. Arrows never time
+  out: world-item and entity-attached arrows persist until the
+  combined count exceeds `MAX_PERSISTENT_ARROWS` (512), when the
+  oldest are culled via `break_item()`. Fuel is poured by holding LMB with the jerrycan
   equipped: a continuous ballistic stream of droplets arcs from the can
   spout to the aim point (~50% faster flow than the old tick-grown
   circle), splatting the fuel mask where droplets land and depositing

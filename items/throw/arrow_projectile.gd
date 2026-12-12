@@ -14,6 +14,10 @@ const BASE_DAMAGE := 30.0
 const MIN_EMBED_DRAW := 0.25
 const ARROW_LENGTH := 0.71
 const TIP_OFFSET := 0.485
+## Persistent-arrow ceiling (world-item arrows + entity-attached
+## projectiles combined). Arrows never time out; only when the count
+## exceeds this are the oldest culled (via WorldItem.break_item()).
+static var MAX_PERSISTENT_ARROWS := 512
 
 var velocity: Vector3 = Vector3.ZERO
 var shooter: Node3D
@@ -37,8 +41,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_age += delta
 	if _stuck:
-		if _age > 25.0:
-			queue_free()
+		# Persistent: stuck arrows live until culled by count (see
+		# _cull_excess_arrows) or their owner leaves the tree.
 		return
 	if _age > 35.0:
 		queue_free()
@@ -68,6 +72,13 @@ func _physics_process(delta: float) -> void:
 
 func _handle_hit(hit_pos: Vector3, hit_normal: Vector3, collider: Node) -> void:
 	var incoming_dir := velocity.normalized() if velocity.length_squared() > 0.0001 else -global_transform.basis.z.normalized()
+	# Direct hit on a stuck arrow: the struck arrow breaks (generic
+	# WorldItem.break_item hook) and this arrow continues past it.
+	var struck := _find_stuck_arrow(collider)
+	if struck != null:
+		struck.call("break_item")
+		global_position = hit_pos + incoming_dir * 0.05
+		return
 	if not _bounced and draw_amount <= MIN_EMBED_DRAW:
 		_bounce(hit_pos, hit_normal)
 		return
@@ -83,7 +94,7 @@ func _handle_hit(hit_pos: Vector3, hit_normal: Vector3, collider: Node) -> void:
 		entity.call("take_damage", dmg, shooter)
 		call_deferred("_attach_to_entity", entity)
 	elif entity == null:
-		call_deferred("_convert_to_world_item", embed_fraction)
+		call_deferred("_convert_to_world_item", embed_fraction, _find_door_panel(collider))
 
 
 func _bounce(hit_pos: Vector3, hit_normal: Vector3) -> void:
@@ -107,6 +118,29 @@ func _embed_fraction_for_draw(value: float) -> float:
 	return lerpf(0.1, 0.4, (draw - 0.5) / 0.5)
 
 
+## The moving door panel an embedded arrow should follow, if the
+## hit collider belongs to one (doors animate an AnimatableBody3D
+## panel; parenting there makes stuck arrows travel with the door).
+func _find_door_panel(collider: Node) -> Node:
+	var node := collider
+	while node != null:
+		if node is AnimatableBody3D:
+			return node
+		node = node.get_parent()
+	return null
+
+
+func _find_stuck_arrow(collider: Node) -> Node:
+	var node := collider
+	while node != null:
+		if node is WorldItem:
+			var wi := node as WorldItem
+			if wi.item != null and wi.item.definition != null and wi.item.definition.id == &"arrow":
+				return wi
+		node = node.get_parent()
+	return null
+
+
 func _find_damageable(collider: Node) -> Node:
 	var node := collider
 	while node != null:
@@ -119,15 +153,25 @@ func _find_damageable(collider: Node) -> Node:
 func _attach_to_entity(entity: Node) -> void:
 	if _converted or entity == null or not is_instance_valid(entity) or not is_inside_tree():
 		return
-	reparent(entity, true)
+	# Attach to the visual root, not the entity root: on death the
+	# visual is reparented under a floor pivot and rotates down, and
+	# arrows parented to the root would stay floating in the air.
+	var target: Node = entity
+	var visual: Variant = entity.get("_visual_root")
+	if visual is Node3D and is_instance_valid(visual):
+		target = visual
+	reparent(target, true)
+	call_deferred("_cull_excess_arrows")
 
 
-func _convert_to_world_item(_embed_fraction: float = 0.0) -> void:
+func _convert_to_world_item(_embed_fraction: float = 0.0, parent_override: Node = null) -> void:
 	if _converted:
 		return
 	_converted = true
 	var parent_node := get_parent()
-	if parent_node == null:
+	if parent_override != null and is_instance_valid(parent_override):
+		parent_node = parent_override
+	elif parent_node == null:
 		parent_node = get_tree().current_scene
 	var item_node := WORLD_ITEM_SCENE.instantiate() as WorldItem
 	item_node.name = "Arrow"
@@ -139,6 +183,32 @@ func _convert_to_world_item(_embed_fraction: float = 0.0) -> void:
 	parent_node.add_child(item_node)
 	item_node.global_transform = global_transform
 	queue_free()
+	call_deferred("_cull_excess_arrows")
+
+
+## Enforce MAX_PERSISTENT_ARROWS across world-item arrows and
+## entity-attached projectiles, culling oldest first (group order
+## is creation order). World arrows go through break_item().
+func _cull_excess_arrows() -> void:
+	var world_arrows: Array = []
+	for node in get_tree().get_nodes_in_group("world_items"):
+		var wi := node as WorldItem
+		if wi != null and wi.item != null and wi.item.definition != null and wi.item.definition.id == &"arrow":
+			world_arrows.append(wi)
+	var stuck: Array = []
+	for node in get_tree().get_nodes_in_group("arrows"):
+		var ap := node as ArrowProjectile
+		if ap != null and ap._stuck and not ap._converted:
+			stuck.append(ap)
+	var total := world_arrows.size() + stuck.size()
+	while total > MAX_PERSISTENT_ARROWS:
+		if not world_arrows.is_empty():
+			(world_arrows.pop_front() as WorldItem).call("break_item")
+		elif not stuck.is_empty():
+			(stuck.pop_front() as Node).queue_free()
+		else:
+			break
+		total -= 1
 
 
 func _build_mesh() -> void:

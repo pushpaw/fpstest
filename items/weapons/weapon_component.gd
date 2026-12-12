@@ -55,6 +55,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var press_event := event as InputEventMouseButton
 		if press_event.button_index == MOUSE_BUTTON_LEFT and _throw_takes_primary():
 			return
+		# Attack-less weapons (bow, tinderbox, jerrycan pour, debug
+		# tools) are timed/held tools owned by PlayerInteractor or the
+		# throw system; never swallow their mouse input here.
+		if _tool_takes_primary():
+			return
 	if not _can_use() or _definition == null or _state == null:
 		return
 	if not event is InputEventMouseButton or not event.pressed:
@@ -66,6 +71,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif mouse_event.button_index == MOUSE_BUTTON_RIGHT:
 		_try_secondary()
 		get_viewport().set_input_as_handled()
+
+func _tool_takes_primary() -> bool:
+	return _definition != null and _definition.primary_attack == null
+
 
 ## A throwable equipped item owns LMB, even if it is also a WeaponDefinition.
 func _throw_takes_primary() -> bool:

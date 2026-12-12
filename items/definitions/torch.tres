@@ -1,11 +1,12 @@
-[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://dwlfe6buf7yjf"]
+[gd_resource type="Resource" script_class="WeaponDefinition" format=3 uid="uid://dwlfe6buf7yjf"]
 
-[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_em4b5"]
+[ext_resource type="Script" uid="uid://cqfk0l1aw3ml" path="res://items/weapons/weapon_definition.gd" id="1_em4b5"]
 [ext_resource type="PackedScene" uid="uid://d34qlstlb7occ" path="res://items/torch/torch_viewmodel.tscn" id="2_i85ky"]
 [ext_resource type="PackedScene" uid="uid://dht2dp62qnk4r" path="res://items/torch/torch_world.tscn" id="3_5g0jb"]
 
 [resource]
 script = ExtResource("1_em4b5")
+ammo_mode = 0
 id = &"torch"
 display_name = "Torch"
 display_name_key = &"item.torch.name"

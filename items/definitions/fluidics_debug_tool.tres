@@ -1,9 +1,10 @@
-[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://xli0knyf6yfe"]
+[gd_resource type="Resource" script_class="WeaponDefinition" format=3 uid="uid://xli0knyf6yfe"]
 
-[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_flx"]
+[ext_resource type="Script" uid="uid://cqfk0l1aw3ml" path="res://items/weapons/weapon_definition.gd" id="1_flx"]
 
 [resource]
 script = ExtResource("1_flx")
+ammo_mode = 0
 id = &"fluidics_debug_tool"
 display_name = "Fluidics Debug Tool"
 display_name_key = &"item.fluidics_debug_tool.name"

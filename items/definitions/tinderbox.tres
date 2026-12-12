@@ -1,11 +1,12 @@
-[gd_resource type="Resource" script_class="ItemDefinition" format=3 uid="uid://rj5lrurdywlc"]
+[gd_resource type="Resource" script_class="WeaponDefinition" format=3 uid="uid://rj5lrurdywlc"]
 
-[ext_resource type="Script" uid="uid://b8lkomle5qhme" path="res://items/item_definition.gd" id="1_item"]
+[ext_resource type="Script" uid="uid://cqfk0l1aw3ml" path="res://items/weapons/weapon_definition.gd" id="1_item"]
 [ext_resource type="PackedScene" path="res://items/tinderbox/tinderbox_world.tscn" id="2_world"]
 [ext_resource type="PackedScene" path="res://items/tinderbox/tinderbox_viewmodel.tscn" id="3_view"]
 
 [resource]
 script = ExtResource("1_item")
+ammo_mode = 0
 id = &"tinderbox"
 display_name = "Tinderbox"
 display_name_key = &"item.tinderbox.name"

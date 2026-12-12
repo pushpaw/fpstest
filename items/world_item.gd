@@ -27,6 +27,11 @@ const PLAYER_COLLISION_LAYER := 1 << 2
 @export var drop_distance: float = 100.0
 @export_flags_3d_physics var drop_collision_mask: int = 3
 
+## Emitted when break_item() destroys this world item. Future
+## downstream behavior (gibs, debris, sounds, drops) hooks here or
+## overrides break_item() in a subclass without touching callers.
+signal broken(item: WorldItem)
+
 var is_held: bool = false
 var is_thrown: bool = false
 var holder: Node3D
@@ -179,6 +184,21 @@ func _apply_visual_color() -> void:
 
 func get_item_instance() -> ItemInstance:
 	return item
+
+
+var _broken: bool = false
+
+
+## Generic destruction: breaks this world item (currently: emit
+## `broken`, then free). Callers (arrows striking arrows, future
+## explosions/decay) go through here so downstream effects have one
+## hook to attach to.
+func break_item() -> void:
+	if _broken:
+		return
+	_broken = true
+	broken.emit(self)
+	queue_free()
 
 func get_interactable_name() -> String:
 	var instance := get_item_instance()

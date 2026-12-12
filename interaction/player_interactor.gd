@@ -27,9 +27,12 @@ const TINDERBOX_SPAWN_DROP := 0.275
 const TINDERBOX_SPAWN_FORWARD := 0.4
 ## Bow: 600 ms to nock (reversible on release), then 2 s to full draw.
 const BOW_NOCK_SECONDS := 0.6
-const BOW_FULL_DRAW_SECONDS := 2.0
+const BOW_FULL_DRAW_SECONDS := 1.6
 const BOW_MIN_SPEED := 5.0
-const BOW_MAX_SPEED := 22.0
+const BOW_MAX_SPEED := 33.0
+## Small hop-up on release: arrows launch ~2 degrees above the aim
+## direction (also roughly compensates drop at medium range).
+const BOW_HOP_UP_DEGREES := 2.0
 const ARROW_DEFINITION := preload("res://items/definitions/arrow.tres")
 
 ## Maximum camera-to-target distance for E interactions and Z grabs.
@@ -205,7 +208,9 @@ func _try_interact_default() -> void:
 func _is_equippable(item: ItemInstance) -> bool:
 	if item == null or item.definition == null:
 		return false
-	return item.definition.viewmodel_scene != null or item.definition.throwable
+	# Equippable iff defined as a weapon. Everything else (corpses,
+	# boxes, keys, ammo) can be picked up/held but never equipped.
+	return item.definition is WeaponDefinition
 
 
 ## Holding E past the menu threshold on an equippable world item picks it up,
@@ -358,10 +363,20 @@ func _release_bow_arrow() -> void:
 		return
 	var power := pow(draw_amount, 1.4)
 	var forward_full := -camera.global_transform.basis.z.normalized()
-	var forward_flat := Vector3(forward_full.x, 0.0, forward_full.z)
-	if forward_flat.length_squared() < 0.0001:
-		forward_flat = forward_full
-	var spawn_pos := camera.global_position + forward_flat.normalized() * 0.4 + Vector3.DOWN * 0.1
+	# Small angular error on every shot (~1-2 cm deviation at 10 m) so
+	# consecutive arrows don't stack longitudinally into the same hole.
+	var error_axis := forward_full.cross(Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)))
+	if error_axis.length_squared() < 0.0001:
+		error_axis = forward_full.cross(Vector3.UP)
+	forward_full = forward_full.rotated(error_axis.normalized(), randf_range(0.0008, 0.0022)).normalized()
+	# Hop-up: tilt the launch ~2 degrees above the aim direction.
+	forward_full = forward_full.rotated(camera.global_transform.basis.x.normalized(), deg_to_rad(BOW_HOP_UP_DEGREES)).normalized()
+	# Spawn ON the launch line (not the flattened forward at eye
+	# height): the arrow's tail sits 0.225 m behind its origin, so a
+	# flat-forward spawn puts the tail above the camera when aiming
+	# down at close range. 0.55 m along the launch direction keeps
+	# the whole shaft ahead of the eye.
+	var spawn_pos := camera.global_position + forward_full * 0.55 + camera.global_transform.basis * Vector3(0.05, -0.06, 0.0)
 	var arrow := ArrowProjectile.new()
 	arrow.draw_amount = draw_amount
 	arrow.damage = 30.0 * power
@@ -862,9 +877,14 @@ func drop_item(instance: ItemInstance) -> bool:
 	var inventory := inventory_component.inventory
 	if not inventory.items.has(instance):
 		return false
+	var dropped_quantity := instance.quantity
 	var removed := inventory.remove_item(instance)
 	if removed <= 0:
 		return false
+	# remove_item zeroes a fully-removed stack's quantity; the dropped
+	# world item reuses this instance, and quantity 0 would make it
+	# un-pickupable (can_accept_item rejects quantity <= 0).
+	instance.quantity = dropped_quantity
 	return _spawn_dropped_item(instance)
 
 func _spawn_dropped_item(instance: ItemInstance) -> bool:

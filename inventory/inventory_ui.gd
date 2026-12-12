@@ -152,14 +152,14 @@ func _refresh_list() -> void:
 		var equip_primary_button := Button.new()
 		equip_primary_button.text = Localization.t("ui.inventory.equip_primary", "Equip Primary")
 		equip_primary_button.add_theme_font_size_override("font_size", 16)
-		equip_primary_button.visible = instance == _active_item
+		equip_primary_button.visible = instance == _active_item and instance.definition is WeaponDefinition
 		equip_primary_button.disabled = equipment_component != null and equipment_component.get_slot(EquipmentComponent.Slot.PRIMARY) == instance
 		equip_primary_button.pressed.connect(_on_equip_pressed.bind(instance, EquipmentComponent.Slot.PRIMARY))
 		row.add_child(equip_primary_button)
 		var equip_secondary_button := Button.new()
 		equip_secondary_button.text = Localization.t("ui.inventory.equip_secondary", "Equip Secondary")
 		equip_secondary_button.add_theme_font_size_override("font_size", 16)
-		equip_secondary_button.visible = instance == _active_item
+		equip_secondary_button.visible = instance == _active_item and instance.definition is WeaponDefinition
 		equip_secondary_button.disabled = equipment_component != null and equipment_component.get_slot(EquipmentComponent.Slot.SECONDARY) == instance
 		equip_secondary_button.pressed.connect(_on_equip_pressed.bind(instance, EquipmentComponent.Slot.SECONDARY))
 		row.add_child(equip_secondary_button)

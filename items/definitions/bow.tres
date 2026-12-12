@@ -1,24 +1,27 @@
-[gd_resource type="Resource" script_class="ItemDefinition" format=3]
+[gd_resource type="Resource" script_class="WeaponDefinition" format=3 uid="uid://w83xrng0ljvv"]
 
-[ext_resource type="Script" path="res://items/item_definition.gd" id="1_item"]
+[ext_resource type="Script" uid="uid://cqfk0l1aw3ml" path="res://items/weapons/weapon_definition.gd" id="1_item"]
 [ext_resource type="PackedScene" path="res://items/bow/bow_world.tscn" id="2_world"]
 [ext_resource type="PackedScene" path="res://items/bow/bow_viewmodel.tscn" id="3_view"]
+[ext_resource type="Resource" path="res://items/definitions/arrow.tres" id="4_arrow"]
 
 [resource]
 script = ExtResource("1_item")
+ammo_mode = 3
+ammo_item = ExtResource("4_arrow")
 id = &"bow"
-flammability = 0.6
-fuel_amount = 15.0
-burn_rate = 0.7
 display_name = "Bow"
 display_name_key = &"item.bow.name"
 description = "A simple bow. Hold primary fire to draw, release to loose."
 description_key = &"item.bow.description"
 tags = Array[StringName]([&"bow"])
 color = Color(0.45, 0.3, 0.18, 1)
+viewmodel_scene = ExtResource("3_view")
+flammability = 0.6
+fuel_amount = 15.0
+burn_rate = 0.7
 world_scene = ExtResource("2_world")
 world_size = 0.4
 mass_kg = 0.9
 density_kg_m3 = 700.0
-viewmodel_scene = ExtResource("3_view")
 bounce_restitution = 0.3

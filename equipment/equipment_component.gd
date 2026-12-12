@@ -31,6 +31,11 @@ func _ready() -> void:
 func equip(item: ItemInstance, slot: int) -> bool:
 	if item == null or item.definition == null:
 		return false
+	# Only weapon definitions are equippable (single rule, enforced
+	# here so every path — long-press, inventory UI, quick-swap —
+	# agrees). Non-weapons can be carried/held but never equipped.
+	if not (item.definition is WeaponDefinition):
+		return false
 	if inventory_component == null or inventory_component.inventory == null:
 		return false
 	if not inventory_component.inventory.items.has(item):
